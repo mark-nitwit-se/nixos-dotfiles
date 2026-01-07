@@ -30,29 +30,43 @@ in
 
   # The home.packages option allows you to install Nix packages into your
   # environment.
-  home.packages = [
+  home.packages = with pkgs; [
+    # Browsers
+    vivaldi
+    firefox
+    librewolf
+    chromium
+
+    # Apps
+    slack
+    bitwarden
+    kitty
+    dropbox
+    polychromatic
+    
     # Programming
-    pkgs.cmake
-    pkgs.gnumake
-    pkgs.libtool
-    pkgs.gcc
-    pkgs.julia
-    pkgs.nodejs
+    cmake
+    gnumake
+    libtool
+    gcc
+    julia
+    nodejs
 
     # Python
-    pkgs.python312
+    python312
     # pkgs.python312Packages.conda
 
     # DB
-    pkgs.sqlite
+    sqlite
 
     # Other
-    pkgs.office-code-pro
-    pkgs.w3m
-    pkgs.zotero_7
-    pkgs.mkdocs
+    yubioath-flutter
+    office-code-pro
+    w3m
+    zotero_7
+    mkdocs
     
-    # pkgs.zoom-us # broken screen sharing
+    # zoom-us # broken screen sharing
     pinnedZoom     # use old version for now
     
   ];
@@ -82,7 +96,11 @@ in
     EDITOR = "emacs";
   };
 
-  programs.git.enable = true;
+  programs.git = {
+    enable = true;
+    userName = "Mark Dixon";
+    userEmail = "mark@nitwit.se";
+  };
 
   programs.fish.enable = true;
 

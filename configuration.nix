@@ -87,10 +87,40 @@
 
   # Enable the X11 windowing system.
   services.xserver.enable = true;
+  services.xserver.videoDrivers = [ "nvidia" ]; # "displaylink" ];
   services.xserver.displayManager.gdm.enable = true;
+  services.xserver.displayManager.gdm.wayland = false;
   services.xserver.desktopManager.gnome.enable = true;
-  
-  
+  #services.xserver.displayManager.sessionCommands = ''
+  #  ${lib.getBin pkgs.xorg.xrandr}/bin/xrandr --setprovideroutputsource 2 0
+  #;
+
+  #hardware.opengl = {
+  #  enable = true;
+  #  #driSupport = true;
+  #  driSupport32Bit = true;
+  #};
+  hardware.graphics.enable = true;
+  hardware.graphics.enable32Bit = true;
+
+  hardware.nvidia = {
+    modesetting.enable = true;
+    powerManagement = {
+      enable = true;
+      finegrained = false;
+    };
+    open = true;
+    nvidiaSettings = true;
+    package = config.boot.kernelPackages.nvidiaPackages.stable;
+    #prime.reverseSync.enable = true;
+    prime.sync.enable = true;
+    prime.allowExternalGpu = false;
+    prime.nvidiaBusId = "PCI:1:0:0";
+    prime.intelBusId  = "PCI:0:2:0";
+  };
+  hardware.graphics.extraPackages = [
+     pkgs.nvidia-vaapi-driver
+  ];
 
   # Configure keymap in X11
   # services.xserver.xkb.layout = "us";
@@ -137,21 +167,49 @@
     };
   };
 
+  # Enable power management
+  powerManagement.enable = true;
+  powerManagement.powertop.enable = false; # disable powertop auto tuning on startup - let tlp do the work
+
+  services.power-profiles-daemon.enable = false; # Disable GNOMEs power management
+  services.system76-scheduler.settings.cfsProfiles.enable = true; # Better scheduling for CPU cycles - thanks System76!!!
+
+  # Themald prevents CPU oveheating
+  services.thermald.enable = true;
+
+  # Disable laptop turbo mode
+  services.tlp = {
+      enable = true;
+      settings = {
+        CPU_SCALING_GOVERNOR_ON_AC = "performance";
+        CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
+
+        CPU_ENERGY_PERF_POLICY_ON_BAT = "power";
+        CPU_ENERGY_PERF_POLICY_ON_AC = "performance";
+
+        CPU_BOOST_ON_AC = 0;
+        CPU_BOOST_ON_BAT = 0;
+        CPU_HWP_DYN_BOOST_ON_AC = 0;
+        CPU_HWP_DYN_BOOST_ON_BAT = 0;
+        CPU_MIN_PERF_ON_AC = 0;
+        CPU_MAX_PERF_ON_AC = 50; # 100;
+        CPU_MIN_PERF_ON_BAT = 0;
+        CPU_MAX_PERF_ON_BAT = 25;
+
+        #Optional helps save long term battery health
+        START_CHARGE_THRESH_BAT0 = 60; # 60 and below it starts to charge
+        STOP_CHARGE_THRESH_BAT0 = 80; # 80 and above it stops charging
+      };
+  };
+
   # Define a user account. Don't forget to set a password with ‘passwd’.
   users.users.mark = {
     isNormalUser = true;
     extraGroups = [ "wheel" ]; # Enable ‘sudo’ for the user.
     packages = with pkgs; [
-      firefox
-      chromium
-      tree
-      slack
-      bitwarden
-      kitty
-      # tailscale
-      dropbox
+      # useful unix commands
       unzip
-      polychromatic
+      tree
     ];
   };
   
@@ -166,6 +224,12 @@
   # $ nix search wget
   environment.systemPackages = with pkgs; [
     # emacs # Do not forget to add an editor to edit configuration.nix! The Nano editor is also installed by default.
+    nvidia-vaapi-driver
+    vaapiVdpau
+    libvdpau-va-gl
+    libva
+    libva-utils
+    pciutils
     wget
     xdg-desktop-portal
     gnomeExtensions.paperwm
@@ -176,7 +240,7 @@
     fzf
     fishPlugins.grc
     grc
-    
+    tlp # power management
   ];
 
 
@@ -205,6 +269,13 @@
 
   # List services that you want to enable:
 
+  # Yubikey
+  services.udev.packages = [
+    pkgs.yubikey-personalization
+  ];
+  # Enable smart card mode (CCID) of yubikey:
+  services.pcscd.enable = true;
+  
   # Enable the OpenSSH daemon.
   services.openssh.enable = true;
 
