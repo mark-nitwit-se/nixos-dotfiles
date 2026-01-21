@@ -1,0 +1,2374 @@
+#+TITLE: Mark's Emacs Config
+#+AUTHOR: Mark Dixon
+#+DESCRIPTION: Mark's personal Emacs config.
+#+STARTUP: content
+#+EXPORT_FILE_NAME: ~/Org/html/config.html
+#+OPTIONS: num:nil ^:{}
+
+
+* ABOUT
+This config.org file is my slightly maintained, reasonably minimal, literate configuration for Emacs 29/30.
+
+The main features of this config are:
+
++ MacOS optimised keybindings
++ Nord theme
++ tab-bar-mode
+  + tab-bar-history-mode
++ Completion: Vertico
+  + Consult / Orderless / Transient
++ Note-taking:
+  + Org-mode
+  + Org-roam
++ Programming:
+  + Project.el
+  + Eglot
+  + Tree-sitter
+  + hs-minor-mode
+  + copilot-emacs
+  + treemacs
+
+** Status
+Packages I am unsure about / barely use:
++ Transient (F1=help)
++ treemacs
+  
+Backlog / packages I am curious about:
++ yasnippet (similar to <el+tab but way more flexible)
+
+** Removed
+The following packages were at some point in time evaluated by me and I found that I never used them:
++ Embark (C.=relevant commands)
+
+** Major key-bindings
+Just a little reminder to myself:
++ Tab-bar:
+  + C-tab = tab-list
+  + C-t * = tab-*
++ Consult:
+  + C-s = consult-line (search)
+  + C-r = consult-ripgrep (search)
++ Programming:
+  + M-- = completion at point
+  + M-. = xref
+  + M-, = return from xref
+  + C-c h = hs-toggle-hiding
+  + C-c s = hs-show-tall
+  + C-c l = hs-hide-level
+    
+** COMMENT Bugfixes
+If the kill-ring gets borked then eval this to wipe it:
+#+begin_src emacs-lisp
+(progn (setq kill-ring nil) (garbage-collect))
+#+end_src
+
+* INITIALIZING
+Bootstrapping of this config is done in [[file:init.el][init.el]] and [[file:bootstrap.el][bootstrap.el]]  - loading melpa, use-package and some basic stuff. 
+
+** Elpaca Use-package mode
+use-package is a macro that provides convenient syntactic sugar for many common tasks related to installing and configuring Emacs packages.
+
+#+begin_src emacs-lisp
+;; Install use-package support
+(elpaca elpaca-use-package
+  ;; Enable use-package :ensure support for Elpaca.
+  (elpaca-use-package-mode))
+#+end_src
+
+
+* BASIC SETTINGS
+The following are a random collection of small stuff that makes life easier.
+
+** Keybindings
+
+#+begin_src emacs-lisp
+(setq mac-function-modifier 'super)
+(setq mac-command-modifier 'meta)
+(setq mac-option-modifier nil)
+
+(global-set-key (kbd "C-z") 'vundo)  ; nice to be a bit lazy
+(global-set-key (kbd "C-y") 'consult-yank-from-kill-ring) ; as always, consult is better
+#+end_src
+
+** Disable MacOS trackpad
+Disable trackpad scroll connection to zooming - its a pain in the...
+
+My original code was replaced by better code from:
+https://www.reddit.com/r/emacs/comments/1dah5h3/avoid_inadvertently_changing_font_size_when/
+
+#+begin_src emacs-lisp
+(global-set-key (kbd "<pinch>") 'ignore)
+(global-set-key (kbd "<C-wheel-up>") 'ignore)
+(global-set-key (kbd "<C-wheel-down>") 'ignore)
+#+end_src
+
+** Sane defaults
+From my old Emacs config - these are the small settings that make the whole Emacs experience better...
+
+#+begin_src emacs-lisp
+(setq-default frame-title-format '("%b")) ; Make window title the buffer name
+(fset 'yes-or-no-p 'y-or-n-p)             ; y-or-n-p makes answering questions faster
+;;(delete-selection-mode 1)                 ; Selected text will be overwritten when you start typing
+(setq use-dialog-box nil)                 ;; Prompts should go in the minibuffer, not in a GUI.
+(setq-default indent-tabs-mode nil)       ; never use tabs
+(set-charset-priority 'unicode)           ; prioritise utf-8
+(setq locale-coding-system 'utf-8)
+(set-terminal-coding-system 'utf-8)
+(set-keyboard-coding-system 'utf-8)
+(set-selection-coding-system 'utf-8)
+(prefer-coding-system 'utf-8)
+(setq default-process-coding-system '(utf-8-unix . utf-8-unix))
+(global-auto-revert-mode t)               ; Auto-update buffer if file has changed on disk without asking
+(global-visual-line-mode t)               ; add line wrapping - makes org-mode nicer to work in
+(electric-pair-mode 1)                    ;; autocomplete paired brackets
+;(setq split-width-threshold 1)          ; prefer to split horizontally
+#+end_src
+
+#+RESULTS:
+
+** Window splitting
+This should ensure that emacs only ever splits horizontally, and only when the frame is big enough - always re-use frames otherwise.
+
+#+begin_src emacs-lisp
+;; Fix annoying vertical window splitting.
+;; https://lists.gnu.org/archive/html/help-gnu-emacs/2015-08/msg00339.html
+(with-eval-after-load "window"
+  (defcustom split-window-below nil
+    "If non-nil, vertical splits produce new windows below."
+    :group 'windows
+    :type 'boolean)
+
+  (defcustom split-window-right nil
+    "If non-nil, horizontal splits produce new windows to the right."
+    :group 'windows
+    :type 'boolean)
+
+  (fmakunbound #'split-window-sensibly)
+
+  (defun split-window-sensibly
+      (&optional window)
+    (setq window (or window (selected-window)))
+    (or (and (window-splittable-p window t)
+             ;; Split window horizontally.
+             (split-window window nil (if split-window-right 'left  'right)))
+        (and (window-splittable-p window)
+             ;; Split window vertically.
+             (split-window window nil (if split-window-below 'above 'below)))
+        (and (eq window (frame-root-window (window-frame window)))
+             (not (window-minibuffer-p window))
+             ;; If WINDOW is the only window on its frame and is not the
+             ;; minibuffer window, try to split it horizontally disregarding the
+             ;; value of `split-width-threshold'.
+             (let ((split-width-threshold 0))
+               (when (window-splittable-p window t)
+                 (split-window window nil (if split-window-right
+                                              'left
+                                            'right))))))))
+
+(setq-default split-height-threshold  nil
+              split-width-threshold   160) ; the reasonable limit for horizontal splits
+
+#+end_src
+
+** Tab-bar
+Enable tab-bar mode and C-t switching:
+#+begin_src emacs-lisp
+(use-package tab-bar
+  :bind (:map tab-bar-history-mode-map
+              ;;("C-t" '(:keymap tab-prefix-map))
+              ("C-<tab>" . tab-list)
+              ("C-c <left>" . tab-bar-history-back)
+              ("C-c <right>" . tab-bar-history-forward)
+              )
+  :config
+  (tab-bar-mode t)
+  (tab-bar-history-mode t); instead of winner-mode because now using tabs
+  (keymap-global-set "C-t" tab-prefix-map)
+  )
+#+end_src
+
+** Icons
+This is an icon set that can be used with dashboard, dired, treemacs, ibuffer and other Emacs programs. All-the-icons seems to be the only real icon set being updated for Emacs.
+
+#+begin_src emacs-lisp
+(use-package all-the-icons
+  :ensure t)
+#+end_src
+
+** Exec Path
+Ensure exec path is the same as from a normal shell
+#+begin_src emacs-lisp
+(use-package exec-path-from-shell
+  :ensure (:type git :host github :repo "purcell/exec-path-from-shell" :files ("*.el"))
+  :config
+  (when (memq window-system '(mac ns x))
+    (exec-path-from-shell-initialize))
+)
+#+end_src
+
+* MAIN THEME
+** Visuals
+*** Disable tool-bar
+
+#+begin_src emacs-lisp
+(tool-bar-mode -1) 
+#+end_src
+
+#+RESULTS:
+
+*** Pixel precision scrolling
+Activate the new Emacs 29 pixel scrolling. Disable bell.
+
+#+begin_src emacs-lisp
+;(pixel-scroll-precision-mode 1)
+;(setq ring-bell-function 'ignore)
+#+end_src
+
+Testing this instead, as it is faster:
+
+#+begin_src emacs-lisp
+(use-package ultra-scroll
+  :ensure (ultra-scroll :host github :repo "jdtsmith/ultra-scroll")
+  :init
+  (setq scroll-conservatively 101 ; important!
+    scroll-margin 0)
+  :config
+  (ultra-scroll-mode 1))
+#+end_src
+
+*** Nord theme
+Ensure theme package installed and activated:
+#+begin_src emacs-lisp
+(use-package nord-theme
+  :ensure (nord-theme :repo ("https://github.com/nordtheme/emacs.git" . "nord-theme"))
+  ;;:ensure (:host github :repo "cariandrum22/emacs" :branch "fix-invalid-face-box-error")
+  :config
+  (load-theme 'nord t)
+  ;;Use `nord8` from Nord's "frost" palette as background color for highligting.
+  (setq nord-region-highlight "frost")
+  (setq nord-uniform-mode-lines 'nil)
+)
+#+end_src
+
+#+RESULTS:
+: [nil 26855 23774 806312 nil elpaca-process-queues nil nil 0 nil]
+
+*** Nord styled org blocks
+Nord theme doesn't give a constrasting background color on org blocks which I think makes literate code stand out.
+
+#+begin_src emacs-lisp
+(custom-set-faces
+ '(org-block-begin-line
+   ((t (:overline "#4C566A" :foreground "#8FBCBB" :background "#3B4252" :extend t))))
+ '(org-block
+   ((t (:background "#23272F" :extend t))))
+ '(org-block-end-line
+   ((t (:underline "#4C566A" :foreground "#8FBCBB" :background "#3B4252" :extend t))))
+ )
+
+(setq org-priority-faces '((?A . (:foreground "#a3be8c" :weight 'bold))
+                           (?B . (:foreground "#ebcb8b"))
+                           (?C . (:foreground "#d08770"))))
+
+#+end_src
+
+#+RESULTS:
+| 65 | :foreground | #a3be8c | :weight | 'bold |
+| 66 | :foreground | #ebcb8b |         |       |
+| 67 | :foreground | #d08770 |         |       |
+
+*** Nord styled tab bar
+Tab bars don't get the Nord theme treatment.
+#+begin_src emacs-lisp
+
+;;;;;; Tab-bar
+(custom-set-faces
+ '(tab-bar
+   ((t (:overline "#4C566A" :foreground "#8FBCBB" :background "#3B4252" :extend t))))
+ '(tab-bar-tab
+   ((t (:background "#3B4252" :extend t))))
+ '(tab-bar-tab-inactive
+   ((t (:underline "#4C566A" :foreground "#8FBCBB" :background "#090A0C" :extend t))))
+ )
+#+end_src
+
+#+RESULTS:
+
+*** Fonts
+After many iterations, landing on Office Code Pro.
+
+Not sure if this is the best way to set up the font, but good enough for now:
+#+begin_src emacs-lisp
+
+(set-face-attribute 'default nil
+                    :font "JuliaMono"
+                    :height 170
+                    :weight 'light)
+(set-face-attribute 'variable-pitch nil
+                    :font "JuliaMono"
+                    :height 190
+                    :weight 'medium)
+(set-face-attribute 'fixed-pitch nil
+                    :font "JuliaMono" ;; "Office Code Pro"
+                    :height 170
+                    :weight 'medium)
+
+;; My new trial font: Office Code Pro, a small improvement over Source Code Pro...
+(set-frame-font "JuliaMono" nil t)
+;;(set-face-attribute 'default nil :height 160)
+
+;; Make the modeline smaller than everything else - fit more info there.
+(set-face-attribute 'mode-line-active nil :height 160 :background "#4C566A")
+(set-face-attribute 'mode-line-inactive nil :height 160 :background "#2B303B")
+
+;; Uncomment the following line if line spacing needs adjusting.
+(setq-default line-spacing 1)
+#+end_src
+
+#+RESULTS:
+: 1
+
+*** Blink mode
+
+#+begin_src emacs-lisp
+(use-package beacon
+  :ensure t
+  :config
+  (setq beacon-blink-when-point-moves 1)
+  (setq beacon-size 40)
+  (setq beacon-blink-duration 0.15)
+  (setq beacon-blink-delay 0.15)
+)
+#+end_src
+
+#+RESULTS:
+: [nil 26855 23998 827777 nil elpaca-process-queues nil nil 0 nil]
+
+*** COMMENT Indent-bars with stipple 
+
+#+begin_src emacs-lisp
+(use-package indent-bars
+  :ensure (indent-bars :type git :host github :repo "jdtsmith/indent-bars")
+  :hook
+    ((python-mode yaml-mode) . indent-bars-mode)
+  :custom
+    (indent-bars-treesit-support t)
+    (indent-bars-treesit-ignore-blank-lines-types '("module"))
+    (indent-bars-treesit-scope '((python function_definition class_definition for_statement
+	  if_statement with_statement while_statement)))
+  )
+
+(setq
+ indent-bars-prefer-character t
+ indent-bars-color '(highlight :face-bg t :blend 0.05)
+ indent-bars-color-by-depth '(:regexp "outline-\\([0-9]+\\)" :blend 1)
+ indent-bars-unspecified-fg-color "white"
+ indent-bars-unspecified-bg-color "black")
+
+#+end_src
+
+#+RESULTS:
+: black
+
+** Session handling
+*** Emacs built-in desktop save mode
+Activate desktop-save mode. Note: this requires you to manually run /desktop-save/ once - point it to your .emacs config folder and it will automagically reload sessions on restart.
+
+#+begin_src emacs-lisp
+(desktop-save-mode 1)
+#+end_src
+
+Add some extra variables to desktop saving:
+#+begin_src emacs-lisp
+(setq history-length 250)
+(add-to-list 'desktop-globals-to-save 'file-name-history)
+#+end_src
+
+And some things not to be preserved by desktop saving:
+#+begin_src emacs-lisp
+(add-to-list 'desktop-modes-not-to-save 'dired-mode)
+(add-to-list 'desktop-modes-not-to-save 'Info-mode)
+(add-to-list 'desktop-modes-not-to-save 'info-lookup-mode)
+(add-to-list 'desktop-modes-not-to-save 'fundamental-mode)
+#+end_src
+
+*** Save Hist
+Savehist mode saves your minibuffer histories. When you visit a file, point goes to the last place where it was when you previously visited the same file.
+
+#+begin_src emacs-lisp
+(savehist-mode 1)
+#+end_src
+
+*** Persistent scratch
+I (ab)use the scratch buffer too much - so save it between sessions just in case it contained some useful snippet.
+
+Install persistent-scratch:
+#+begin_src emacs-lisp
+(use-package persistent-scratch
+  :ensure t
+  :config
+  (persistent-scratch-setup-default))
+#+end_src
+
+** Mode line
+Custom mode-line with focus on time / buffer / position / major mode / minor mode:
+
+#+begin_src emacs-lisp
+;; use setq-default to set it for /all/ modes
+(setq-default mode-line-format
+  (list
+
+    ;; is this buffer read-only?
+    '(:eval (when buffer-read-only
+              (propertize " RO:"
+                             'face 'font-lock-type-face
+                             'help-echo "Buffer is read-only")))
+
+    ;; language environment:
+    ;;mode-line-mule-info
+
+   ;; the buffer name; the file name as a tool tip
+    '(:eval (if (buffer-modified-p)
+              (propertize " *%[%b%]* "
+                             'face 'font-lock-warning-face
+                             'help-echo (buffer-file-name))
+              (propertize "  %[%b%]  "
+                             'face 'font-lock-keyword-face
+                             'help-echo (buffer-file-name))
+            ))
+
+
+    ;; current tab
+    "[" 
+    '(:eval 
+              (propertize (alist-get 'name (tab-bar--current-tab))
+                             'face 'font-lock-type-face
+                             'help-echo "Buffer is read-only"))
+    "] "     
+
+    
+    ;; line and column
+    "(" ;; '%02' to set to 2 chars at least; prevents flickering
+      (propertize "%02l" 'face 'font-lock-type-face) ","
+      (propertize "%02c" 'face 'font-lock-type-face) 
+    ") "
+
+    ;; relative position, size of file
+    "["
+    (propertize "%p" 'face 'font-lock-constant-face) ;; % above top
+    "/"
+    (propertize "%I" 'face 'font-lock-constant-face) ;; size
+    "] "
+
+    ;; version control
+    'vc-mode
+    " "
+    
+    ;; the current major mode for the buffer.
+    "["
+
+    '(:eval (propertize "%m" 'face 'font-lock-string-face
+              'help-echo buffer-file-coding-system))
+    "|<"
+    ;; i don't want to see minor-modes; but if you want, uncomment this:
+    minor-mode-alist  ;; list of minor modes
+    ">]"
+
+    ;;mode-line-format-right-align
+    ;;"%-" ;; fill with '-'
+    ;;" --"
+    )
+  )
+#+end_src
+
+#+RESULTS:
+| (:eval (when buffer-read-only (propertize  RO: 'face 'font-lock-type-face 'help-echo Buffer is read-only))) | (:eval (if (buffer-modified-p) (propertize  *%[%b%]*  'face 'font-lock-warning-face 'help-echo (buffer-file-name)) (propertize   %[%b%]   'face 'font-lock-keyword-face 'help-echo (buffer-file-name)))) | [ | (:eval (propertize (alist-get 'name (tab-bar--current-tab)) 'face 'font-lock-type-face 'help-echo Buffer is read-only)) | ] | ( | %02l | , | %02c | ) | [ | %p | / | %I | ] | vc-mode |   | [ | (:eval (propertize %m 'face 'font-lock-string-face 'help-echo buffer-file-coding-system)) |   | < | ((org-auto-tangle-mode  org-a-t) (table-mode-indicator (table-fixed-width-mode  Fixed-Table  Table)) (2C-mode  2C) (vc-parent-buffer vc-parent-buffer-name) (magit-blame-mode magit-blame-mode-lighter) (magit-wip-mode magit-wip-mode-lighter) (git-commit-mode ) (with-editor-mode with-editor-mode-lighter) (llama-fontify-mode llama-fontify-mode-lighter) (claude-code-mode  Claude) (w3m-minor-mode  w3m) (notmuch-tree-outline-mode notmuch-tree-outline-mode-lighter) (goto-address-prog-mode ) (goto-address-mode ) (copilot-mode  Copilot) (editorconfig-mode editorconfig-mode-lighter) (which-key-mode which-key-lighter) (view-mode  View) (vterm-copy-mode  VTermCopy) (eat-trace-mode  Eat-Trace) (eat-eshell-mode (eat--eshell-local-mode ( Eat-Eshell (:eval (when eat-terminal (cond (eat--eshell-semi-char-mode `([ (:propertize semi-char help-echo ,(concat mouse-1: Switch to char mode,  mouse-3: Switch to emacs mode) mouse-face mode-line-highlight local-map (keymap (mode-line keymap (down-mouse-1 . eat-eshell-char-mode) (down-mouse-3 . eat-eshell-emacs-mode)))) ])) (eat--eshell-char-mode '([ (:propertize char help-echo (, (concat mouse-1: Switch to semi-char mode,  mouse-3: Switch to emacs mode)) mouse-face mode-line-highlight local-map (keymap (mode-line keymap (down-mouse-1 . eat-eshell-semi-char-mode) (down-mouse-3 . eat-eshell-emacs-mode)))) ])) (t `([ (:propertize emacs help-echo ,(concat mouse-1: Switch to semi-char mode,  mouse-3: Switch to char mode) mouse-face mode-line-highlight local-map (keymap (mode-line keymap (down-mouse-1 . eat-eshell-semi-char-mode) (down-mouse-3 . eat-eshell-char-mode)))) ])))))))) (eat-blink-mode  Eat-Blink) (dash-fontify-mode dash-fontify-mode-lighter) (treesit-fold-mode  Treesit-Fold) (markdown-live-preview-mode  MD-Preview) (popper-mode ) (persistent-scratch-autosave-mode ) (persistent-scratch-mode  PS) (beacon-mode beacon-lighter) (combobulate-go-minor-mode ©) (combobulate-json-minor-mode ©) (combobulate-yaml-minor-mode ©) (combobulate-css-minor-mode ©) (combobulate-tsx-minor-mode ©) (combobulate-typescript-minor-mode ©) (combobulate-javascript-minor-mode ©) (combobulate-python-minor-mode ©) (combobulate-html-minor-mode ©) (combobulate-toml-minor-mode ©) (buffer-face-mode  BufFace) (text-scale-mode (  text-scale-mode-lighter)) (latex-electric-env-pair-mode /e) (org-indent-mode  Ind) (hs-minor-mode  hs) (flyspell-mode (flyspell-mode-line-string ((:propertize flyspell-mode-line-string) (:propertize (:eval (concat / (substring (or ispell-local-dictionary ispell-dictionary --) 0 2))) help-echo mouse-1: Change dictionary local-map (keymap (mode-line keymap (mouse-1 . ispell-change-dictionary))))))) (ispell-minor-mode  Spell) (sgml-electric-tag-pair-mode /e) (smerge-mode  SMerge) (vc-dir-git-mode  Git) (xref-etags-mode ) (flymake-mode flymake-mode-line-format) (diff-minor-mode  Diff) (ert--current-run-stats (:eval (ert--tests-running-mode-line-indicator))) (compilation-minor-mode  Compilation) (compilation-shell-minor-mode  Shell-Compile) (superword-mode  ²) (subword-mode  ,) (global-auto-revert-mode global-auto-revert-mode-text) (auto-revert-tail-mode auto-revert-tail-mode-text) (auto-revert-mode auto-revert-mode-text) (override-global-mode ) (elpaca-log-update-mode  elum) (elpaca-ui-tail-mode  elpaca-ui-tail) (elpaca-ui-live-update-mode  elui) (gnus-dead-summary-mode  Dead) (mml-mode  MML) (doc-view-minor-mode  DocView) (image-minor-mode (:eval (if image-type (format  Image[%s] image-type)  Image))) (dired-click-to-select-mode  Click-To-Select) (org-cdlatex-mode  OCDL) (org-src-mode  OrgSrc) (treesit-explore-mode  TSexplore) (org-list-checkbox-radio-mode  CheckBoxRadio) (outline-minor-mode  Outl) (orgtbl-mode  OrgTbl) (org-table-follow-field-mode  TblFollow) (org-table-header-line-mode  TblHeader) (eldoc-mode eldoc-minor-mode-string) (isearch-fold-quotes-mode ) (visible-mode  Vis) (visual-line-mode  Wrap) (next-error-follow-minor-mode  Fol) (abbrev-mode  Abbrev) (overwrite-mode overwrite-mode) (auto-fill-function  Fill) (defining-kbd-macro mode-line-defining-kbd-macro) (isearch-mode isearch-mode)) | >] |
+
+
+** TRANSIENT - Gives me F1 = help
+I am using Transient as the "only" helper for forgotten commands or key bindings. F1 for help. This should be enough for now.
+
+#+begin_src emacs-lisp
+  (use-package transient
+    :after (org-roam)
+    :ensure t
+    :no-require
+    )
+
+#+end_src
+
+#+RESULTS:
+: [nil 26854 29812 676585 nil elpaca-process-queues nil nil 0 nil]
+
+Commented out this:
+    :config (
+             (transient-define-prefix dh-do-stuff ()
+               ""
+               ["Org"
+                [("oc" "org-capture" org-capture)
+                 ("ol" "org-store-link" org-store-link)
+                 ("ornf" "org-roam-node-find" org-roam-node-find)
+                 ("orni" "org-roam-node-insert" org-roam-node-insert)
+                 ;("ci" "Insert citation" citar-insert-citation)
+                 ;("co" "citar-open" citar-open)
+                 ]])
+
+             (global-set-key (kbd "<f1>") #'dh-do-stuff)
+             )
+
+** popper.el
+Testing this to make Claude Code nicer:
+
+#+begin_src emacs-lisp
+(use-package popper
+  :ensure t
+  :bind (("C-p" . popper-toggle)
+         ("C-å" . popper-cycle))
+  :init
+  (setq popper-reference-buffers
+        '(Custom-mode
+          compiliation-mode
+          messages-mode
+          help-mode
+          occur-mode
+          "^\\*Warnings\\*$"
+          "^\\*Compile-Log\\*$"
+          "^\\*Messages\\*$"
+          "^\\*Backtrace\\*$"
+          "^\\*claude:.+:.+\\*$"
+          ))
+  (popper-mode +1))
+
+(setq popper-group-function #'popper-group-by-project) ; project.el projects
+(setq popper-display-control 'user)
+#+end_src
+
+#+RESULTS:
+: user
+
+** Misc
+Stuff borrowed from "emacs-bedrock"
+https://git.sr.ht/~ashton314/emacs-bedrock/tree/main/item/init.el
+
+#+begin_src emacs-lisp
+
+;; Fix archaic defaults
+(setq sentence-end-double-space nil)
+
+;; Make right-click do something sensible
+(when (display-graphic-p)
+  (context-menu-mode))
+
+#+end_src
+
+Not sure why this is here - the keybinding is much higher up.
+#+begin_src emacs-lisp
+(use-package vundo
+  :ensure (:host github :repo "casouri/vundo")  
+  )
+#+end_src
+
+#+RESULTS:
+: [nil 26787 12997 928108 nil elpaca-process-queues nil nil 0 nil]
+
+* WRITING
+** COMMENT Obsidian
+
+#+begin_src emacs-lisp
+
+(use-package obsidian
+  :ensure t
+  :demand t
+  :config
+  (obsidian-specify-path "~/proj/cv/transition-project/markdown")
+  (global-obsidian-mode t)
+  :custom
+  ;; This directory will be used for `obsidian-capture' if set.
+  (obsidian-inbox-directory "Inbox")
+  ;; Create missing files in inbox? - when clicking on a wiki link
+  ;; t: in inbox, nil: next to the file with the link
+  ;; default: t
+  ;(obsidian-wiki-link-create-file-in-inbox nil)
+  ;; The directory for daily notes (file name is YYYY-MM-DD.md)
+  (obsidian-daily-notes-directory "Daily Notes")
+  ;; Directory of note templates, unset (nil) by default
+  ;(obsidian-templates-directory "Templates")
+  ;; Daily Note template name - requires a template directory. Default: Daily Note Template.md
+  ;(obsidian-daily-note-template "Daily Note Template.md")
+  :bind (:map obsidian-mode-map
+  ;; Replace C-c C-o with Obsidian.el's implementation. It's ok to use another key binding.
+  ("C-c C-o" . obsidian-follow-link-at-point)
+  ;; Jump to backlinks
+  ("C-c C-b" . obsidian-backlink-jump)
+  ;; If you prefer you can use `obsidian-insert-link'
+  ("C-c C-l" . obsidian-insert-wikilink)))
+
+#+end_src
+
+
+** Markdown
+
+#+begin_src emacs-lisp
+(use-package markdown-mode
+  :ensure t
+  )
+#+end_src
+
+* PROGRAMMING + Tree-Sitter
+** Project
+#+begin_src emacs-lisp
+(use-package project)
+#+end_src
+
+** One-Tab-Per-Project
+
+#+begin_src emacs-lisp
+(use-package otpp
+  :ensure t
+  :after project
+  :init
+  ;; If you like to define some aliases for better user experience
+  ;;(defalias 'one-tab-per-project-mode 'otpp-mode)
+  ;;(defalias 'one-tab-per-project-override-mode 'otpp-override-mode)
+  ;; Enable `otpp-mode` globally
+  (otpp-mode 1)
+  ;; If you want to advice the commands in `otpp-override-commands`
+  ;; to be run in the current's tab (so, current project's) root directory
+  ;; (otpp-override-mode 1)
+  )
+#+end_src
+
+#+RESULTS:
+: [nil 26854 35329 826229 nil elpaca-process-queues nil nil 0 nil]
+
+
+** TreeSitter
+
+#+begin_src emacs-lisp
+(require 'treesit)
+#+end_src
+
+Replaced manual mapping of modes to ts modes with treesit-auto:
+#+begin_src emacs-lisp
+(use-package treesit-auto
+  :ensure t
+  :custom
+  (treesit-auto-install 'prompt)
+  :config
+  (treesit-auto-add-to-auto-mode-alist 'all)
+  (global-treesit-auto-mode))
+#+end_src
+
+#+RESULTS:
+: [nil 26365 20144 925373 nil elpaca-process-queues nil nil 0 nil]
+
+#+begin_src emacs-lisp
+(use-package treesit-fold
+  :ensure (:host github
+           :repo "emacs-tree-sitter/treesit-fold"
+           :commit "11add1f4ac7f7956dc5aae98571605d27a1773e2")
+  :config
+  (global-treesit-fold-mode 1))
+
+;;(use-package ts-fold
+;;  :ensure (:host github :repo "emacs-tree-sitter/treesit-fold")
+;;   :hook
+;;  (python-ts-mode . ts-fold-mode)
+;;  )
+;;(add-hook 'tree-sitter-after-on-hook #'ts-fold-indicators-mode)
+;;(remove-hook 'tree-sitter-after-on-hook 'ts-fold-indicators-mode)
+#+end_src
+
+#+RESULTS:
+: [nil 26634 17288 236368 nil elpaca-process-queues nil nil 0 nil]
+
+** Combobulate - Tree-Sitter partner
+This should make Tree-Sitter even better..
+
+#+begin_src emacs-lisp
+
+(use-package combobulate
+  :ensure (:host github :repo "mickeynp/combobulate")
+  :after (treesit)
+  :custom
+  ;; You can customize Combobulate's key prefix here.
+  ;; Note that you may have to restart Emacs for this to take effect!
+  (combobulate-key-prefix "C-c o")
+
+  ;; Optional, but recommended.
+  ;;
+  ;; You can manually enable Combobulate with `M-x
+  ;; combobulate-mode'.
+  :hook
+  ((prog-mode . combobulate-mode))
+   ;;(python-ts-mode . combobulate-mode)
+   ;;(js-ts-mode . combobulate-mode)
+   ;;(html-ts-mode . combobulate-mode)
+   ;;(css-ts-mode . combobulate-mode)
+   ;;(yaml-ts-mode . combobulate-mode)
+   ;;(typescript-ts-mode . combobulate-mode)
+   ;;(json-ts-mode . combobulate-mode)
+   ;;(tsx-ts-mode . combobulate-mode))
+  :bind (:map combobulate-key-map
+              ("M-n" . #'combobulate-navigate-next)
+              ("M-p" . #'combobulate-navigate-previous))
+  )
+
+#+end_src
+
+#+RESULTS:
+: [nil 26429 55544 13725 nil elpaca-process-queues nil nil 0 nil]
+
+** Eglot LSP server
+
+Currently trialing hs-minor-mode - activating it manually when I feel the need for it:
+#+begin_src emacs-lisp
+(use-package hs-minor-mode
+    :bind (;; C-c bindings (mode-specific-map)
+         ("C-c h" . hs-toggle-hiding)
+         ("C-c s" . hs-show-all)
+         ("C-c l" . hs-hide-level)
+         ))
+#+end_src
+
+#+begin_src emacs-lisp
+(use-package eglot
+  ;;:ensure t
+  :bind (:map eglot-mode-map
+              ("M--" . completion-at-point))
+  :hook (
+         (python-mode . eglot-ensure)
+         (python-mode . hs-minor-mode)  ;; hide and show code blocks
+         (python-mode . superword-mode) ;; treat snake_case_words as one
+         (python-mode . flyspell-prog-mode) ;; make sure flyspell is in programming mode
+         (python-mode . hs-minor-mode)
+         )
+  )
+#+end_src
+
+** Direnv
+From using nix and direnv for projects, hopefuly this will get pyright (or other LSP) working better in projects:
+
+#+begin_src emacs-lisp
+(use-package direnv
+  :ensure t)
+#+end_src
+
+** COMMENT Treemacs
+This hasn't been as helpful as I thought it might be. It just takes up valuable screen real-estate for the utility it provides.
+
+#+begin_src emacs-lisp
+(use-package treemacs
+  :ensure t
+  :defer t
+  :init
+  (with-eval-after-load 'winum
+    (define-key winum-keymap (kbd "M-0") #'treemacs-select-window))
+  :config
+  (progn
+    (setq treemacs-collapse-dirs                   (if treemacs-python-executable 3 0)
+          treemacs-deferred-git-apply-delay        0.5
+          treemacs-directory-name-transformer      #'identity
+          treemacs-display-in-side-window          t
+          treemacs-eldoc-display                   'simple
+          treemacs-file-event-delay                2000
+          treemacs-file-extension-regex            treemacs-last-period-regex-value
+          treemacs-file-follow-delay               0.2
+          treemacs-file-name-transformer           #'identity
+          treemacs-follow-after-init               t
+          treemacs-expand-after-init               t
+          treemacs-find-workspace-method           'find-for-file-or-pick-first
+          treemacs-git-command-pipe                ""
+          treemacs-goto-tag-strategy               'refetch-index
+          treemacs-header-scroll-indicators        '(nil . "^^^^^^")
+          treemacs-hide-dot-git-directory          t
+          treemacs-indentation                     1
+          treemacs-indentation-string              " "
+          treemacs-is-never-other-window           nil
+          treemacs-max-git-entries                 5000
+          treemacs-missing-project-action          'ask
+          treemacs-move-files-by-mouse-dragging    t
+          treemacs-move-forward-on-expand          nil
+          treemacs-no-png-images                   nil
+          treemacs-no-delete-other-windows         t
+          treemacs-project-follow-cleanup          nil
+          ;;treemacs-persist-file                    (expand-file-name ".cache/treemacs-persist" user-emacs-directory)
+          treemacs-position                        'left
+          treemacs-read-string-input               'from-child-frame
+          treemacs-recenter-distance               0.1
+          treemacs-recenter-after-file-follow      nil
+          treemacs-recenter-after-tag-follow       nil
+          treemacs-recenter-after-project-jump     'always
+          treemacs-recenter-after-project-expand   'on-distance
+          treemacs-litter-directories              '("/node_modules" "/.venv" "/.cask")
+          treemacs-project-follow-into-home        nil
+          treemacs-show-cursor                     nil
+          treemacs-show-hidden-files               t
+          treemacs-silent-filewatch                nil
+          treemacs-silent-refresh                  nil
+          treemacs-sorting                         'alphabetic-asc
+          treemacs-select-when-already-in-treemacs 'move-back
+          treemacs-space-between-root-nodes        t
+          treemacs-tag-follow-cleanup              t
+          treemacs-tag-follow-delay                1.5
+          treemacs-text-scale                      nil
+          treemacs-user-mode-line-format           nil
+          treemacs-user-header-line-format         nil
+          treemacs-wide-toggle-width               70
+          treemacs-width                           35
+          treemacs-width-increment                 1
+          treemacs-width-is-initially-locked       t
+          treemacs-workspace-switch-cleanup        nil)
+
+    ;; The default width and height of the icons is 22 pixels. If you are
+    ;; using a Hi-DPI display, uncomment this to double the icon size.
+    (treemacs-resize-icons 16)
+
+    (treemacs-follow-mode t)
+    (treemacs-project-follow-mode t)
+    (treemacs-filewatch-mode t)
+    (treemacs-fringe-indicator-mode 'always)
+    (when treemacs-python-executable
+      (treemacs-git-commit-diff-mode t))
+
+    (pcase (cons (not (null (executable-find "git")))
+                 (not (null treemacs-python-executable)))
+      (`(t . t)
+       (treemacs-git-mode 'deferred))
+      (`(t . _)
+       (treemacs-git-mode 'simple)))
+
+    (treemacs-hide-gitignored-files-mode nil))
+  :bind
+  (:map global-map
+        ("M-0"       . treemacs-select-window)
+        ("C-x t 1"   . treemacs-delete-other-windows)
+        ("C-x t t"   . treemacs)
+        ("C-x t d"   . treemacs-select-directory)
+        ("C-x t B"   . treemacs-bookmark)
+        ("C-x t C-t" . treemacs-find-file)
+        ("C-x t M-t" . treemacs-find-tag)))
+
+(use-package treemacs-icons-dired
+  :ensure t
+  :hook (dired-mode . treemacs-icons-dired-enable-once)
+)
+
+(use-package treemacs-magit
+  :after (treemacs magit)
+  :ensure t)
+
+(use-package treemacs-tab-bar ;;treemacs-tab-bar if you use tab-bar-mode
+  :after (treemacs)
+  :ensure t
+  :config (treemacs-set-scope-type 'Tabs))
+#+end_src
+
+#+RESULTS:
+: [nil 26365 22901 481054 nil elpaca-process-queues nil nil 0 nil]
+
+** Python settings
+Should maybe be something here? Python support comes from Tree-Sitter and Eglot. Everything else is just working fine atm.
+
+*** Python TDD
+
+#+begin_src emacs-lisp
+(use-package python-tdd-mode
+  :ensure (:host github :repo "marcwebbie/python-tdd-mode")
+  :hook (python-mode . tdd-mode)
+  :bind-keymap ("C-c t" . tdd-mode-command-map)
+  :config
+  (setq tdd-mode-test-runner 'pytest
+        tdd-mode-notify-on-pass t
+        tdd-mode-notify-on-fail t
+        tdd-mode-auto-run-on-save t
+        tdd-mode-scroll-output t))
+#+end_src
+
+#+RESULTS:
+: [nil 26787 11775 879472 nil elpaca-process-queues nil nil 0 nil]
+
+** Eat terminal
+Not perfect, but seems to be the most comfortable terminal I've found so far:
+#+begin_src emacs-lisp
+(use-package eat
+  :ensure (:type git :host codeberg :repo "akib/emacs-eat"
+                 :files ("*.el" ("term" "term/*.el") "*.texi"
+                         "*.ti" ("terminfo/e" "terminfo/e/*")
+                         ("terminfo/65" "terminfo/65/*")
+                         ("integration" "integration/*")
+                         (:exclude ".dir-locals.el" "*-tests.el"))))
+#+end_src
+
+And ensure eat uses nord theme colors:
+#+begin_src emacs-lisp
+(custom-set-faces
+ ;; Background and foreground
+ '(eat-term ((t (:background "#2E3440" :foreground "#D8DEE9"))))
+ '(eat-term-bold ((t (:weight bold))))
+ '(eat-term-underline ((t (:underline t))))
+ '(eat-term-cursor ((t (:background "#D8DEE9" :foreground "#2E3440"))))
+
+ ;; ANSI Colors
+ '(eat-term-color-black ((t (:foreground "#3B4252" :background "#3B4252"))))
+ '(eat-term-color-red ((t (:foreground "#BF616A" :background "#BF616A"))))
+ '(eat-term-color-green ((t (:foreground "#A3BE8C" :background "#A3BE8C"))))
+ '(eat-term-color-yellow ((t (:foreground "#EBCB8B" :background "#EBCB8B"))))
+ '(eat-term-color-blue ((t (:foreground "#81A1C1" :background "#81A1C1"))))
+ '(eat-term-color-magenta ((t (:foreground "#B48EAD" :background "#B48EAD"))))
+ '(eat-term-color-cyan ((t (:foreground "#88C0D0" :background "#88C0D0"))))
+ '(eat-term-color-white ((t (:foreground "#E5E9F0" :background "#E5E9F0"))))
+
+ ;; Bright ANSI Colors
+ '(eat-term-color-bright-black ((t (:foreground "#4C566A" :background "#4C566A"))))
+ '(eat-term-color-bright-red ((t (:foreground "#BF616A" :background "#BF616A"))))
+ '(eat-term-color-bright-green ((t (:foreground "#A3BE8C" :background "#A3BE8C"))))
+ '(eat-term-color-bright-yellow ((t (:foreground "#EBCB8B" :background "#EBCB8B"))))
+ '(eat-term-color-bright-blue ((t (:foreground "#81A1C1" :background "#81A1C1"))))
+ '(eat-term-color-bright-magenta ((t (:foreground "#B48EAD" :background "#B48EAD"))))
+ '(eat-term-color-bright-cyan ((t (:foreground "#8FBCBB" :background "#8FBCBB"))))
+ '(eat-term-color-bright-white ((t (:foreground "#ECEFF4" :background "#ECEFF4")))))
+
+#+end_src
+
+** Julia REPL
+
+#+begin_src emacs-lisp
+ (use-package vterm
+   :ensure (vterm :post-build
+                  (progn
+                    (setq vterm-always-compile-module t)
+                    (require 'vterm)
+                    ;;print compilation info for elpaca
+                    (with-current-buffer (get-buffer-create vterm-install-buffer-name)
+                      (goto-char (point-min))
+                      (while (not (eobp))
+                        (message "%S"
+                                 (buffer-substring (line-beginning-position)
+                                                   (line-end-position)))
+                        (forward-line)))
+                    (when-let ((so (expand-file-name "./vterm-module.so"))
+                               ((file-exists-p so)))
+                      (make-symbolic-link
+                       so (expand-file-name (file-name-nondirectory so)
+                                            "../../builds/vterm")
+                       'ok-if-already-exists))))
+   )
+
+#+end_src
+
+#+RESULTS:
+: [nil 26854 41401 716531 nil elpaca-process-queues nil nil 0 nil]
+
+#+begin_src emacs-lisp
+
+(use-package julia-mode
+  :ensure t)
+
+(use-package ess
+  :ensure t)
+
+;; (use-package vterm
+;;   :ensure (vterm :post-build
+;;                  (progn
+;;                    (setq vterm-always-compile-module t)
+;;                    (require 'vterm)
+;;                    ;;print compilation info for elpaca
+;;                    (with-current-buffer (get-buffer-create vterm-install-buffer-name)
+;;                      (goto-char (point-min))
+;;                      (while (not (eobp))
+;;                        (message "%S"
+;;                                 (buffer-substring (line-beginning-position)
+;;                                                   (line-end-position)))
+;;                        (forward-line)))
+;;                    (when-let ((so (expand-file-name "./vterm-module.so"))
+;;                               ((file-exists-p so)))
+;;                      (make-symbolic-link
+;;                       so (expand-file-name (file-name-nondirectory so)
+;;                                            "../../builds/vterm")
+;;                       'ok-if-already-exists))))
+;;   )
+
+;; (use-package julia-vterm
+;;   :ensure t)
+
+;; (use-package ob-julia-vterm
+;;   :ensure t)
+
+(use-package julia-repl
+  :ensure t
+  :hook (julia-mode . julia-repl-mode)
+
+  :init
+  (setenv "JULIA_NUM_THREADS" "8")
+
+  :config
+  ;; Set the terminal backend
+;;  (julia-repl-set-terminal-backend 'vterm)
+
+  ;; Keybindings for quickly sending code to the REPL
+  (define-key julia-repl-mode-map (kbd "<C-RET>") 'my/julia-repl-send-cell)
+  (define-key julia-repl-mode-map (kbd "<M-RET>") 'julia-repl-send-line)
+  (define-key julia-repl-mode-map (kbd "<S-return>") 'julia-repl-send-buffer)
+)
+
+#+end_src
+
+#+RESULTS:
+: [nil 26353 13185 466027 nil elpaca-process-queues nil nil 0 nil]
+
+
+And a function to send code "cells" to the REPL..
+#+begin_src emacs-lisp
+(defun my/julia-repl-send-cell() 
+  ;; "Send the current julia cell (delimited by ###) to the julia shell"
+  (interactive)
+  (save-excursion (setq cell-begin (if (re-search-backward "^###" nil t) (point) (point-min))))
+  (save-excursion (setq cell-end (if (re-search-forward "^###" nil t) (point) (point-max))))
+  (set-mark cell-begin)
+  (goto-char cell-end)
+  (julia-repl-send-region-or-line)
+  (next-line))
+#+end_src
+** Swift Mode
+
+#+begin_src emacs-lisp
+(use-package swift-mode
+  :ensure t)
+
+#+end_src
+
+#+RESULTS:
+: [nil 26679 4286 891683 nil elpaca-process-queues nil nil 0 nil]
+
+** NIX Mode
+
+#+begin_src emacs-lisp
+(use-package nix-mode
+  :ensure t
+  :mode "\\.nix\\'")
+#+end_src
+
+
+** Other languages
+*** JSON mode
+
+#+begin_src emacs-lisp
+(use-package json-mode
+  :ensure t)
+#+end_src
+
+*** PHP mode
+
+#+begin_src emacs-lisp
+(use-package php-mode
+  :ensure t)
+#+end_src
+*** Postgres
+
+#+begin_src emacs-lisp
+
+(use-package pg
+  :ensure (:type git :host github :repo "emarsden/pg-el" :files ("*.el"))
+)
+
+(use-package pgmacs
+  :ensure (:type git :host github :repo "emarsden/pgmacs" :files ("*.el"))
+)
+
+#+end_src
+
+#+RESULTS:
+: [nil 26605 12406 780508 nil elpaca-process-queues nil nil 0 nil]
+*** OpenFGA via define-generic-mode
+
+#+begin_src emacs-lisp
+(define-generic-mode 'openfga-mode
+  ;; Comment syntax
+  '("#")
+  
+  ;; Keywords
+  '("type" "relations" "define" "relation" "but" "not" "and" "or" "from")
+  
+  ;; Additional font-lock rules
+  '(
+    ;; Highlight type definitions
+    ("\\btype\\s-+\\([a-zA-Z_][a-zA-Z0-9_]*\\)" 1 'font-lock-type-face)
+    
+    ;; Highlight relation names
+    ("\\brelation\\s-+\\([a-zA-Z_][a-zA-Z0-9_]*\\)" 1 'font-lock-function-name-face)
+    
+    ;; Highlight operators
+    ("\\b\\(but\\s-+not\\|and\\|or\\|from\\)\\b" . 'font-lock-builtin-face)
+  )
+  
+  ;; File extensions
+  '("\\.fga\\'" "\\.openfga\\'")
+  
+  ;; Mode setup function
+  nil
+  
+  ;; Mode description
+  "A simple mode for OpenFGA authorization model files")
+#+end_src
+
+#+RESULTS:
+: openfga-mode
+
+*** GoLang settings
+
+#+begin_src emacs-lisp
+(use-package go-ts-mode
+  :ensure nil
+  :hook (go-ts-mode . eglot-ensure)
+  :mode (("\\.go\\'" . go-ts-mode))
+  :config
+  ;; by default tab width is 8, that's too much space so we define 4
+  ;; only for go buffers
+  (add-hook 'go-ts-mode-hook #'(lambda ()
+                              (setq-local tab-width 4)))
+  (setq gofmt-command "goimports")
+  (setq go-ts-mode-indent-offset 4)
+)
+
+;; we install this package to have access to their helper functions
+(use-package go-mode
+  :ensure t
+  :after go-ts-mode)
+
+(use-package gotest
+  :ensure t
+  :after go-ts-mode)
+#+end_src
+
+#+RESULTS:
+: [nil 26856 50713 516087 nil elpaca-process-queues nil nil 0 nil]
+
+* ORG MODE
+This really needs cleaning up.
+
+** Go Org
+#+begin_src emacs-lisp
+(use-package org)
+
+(require 'ol)
+
+(org-link-set-parameters "https"
+                         :follow
+                       (lambda (url arg)
+                           (browse-url (concat "https:" url) arg)))
+(setq browse-url-browser-function #'browse-url-firefox)
+
+;; Highlight Line Colors
+(add-hook 'org-mode-hook (lambda ()
+  (set-face-attribute 'org-level-1 nil :height 220 :weight 'medium)
+  (set-face-attribute 'org-level-2 nil :height 210 :weight 'regular)
+  (set-face-attribute 'org-level-3 nil :height 200 :weight 'regular)
+  (set-face-attribute 'org-level-4 nil :height 190 :weight 'light)
+  (set-face-attribute 'org-document-title nil :height 220 :weight 'medium)
+  (set-face-attribute 'org-document-info nil :height 200 :weight 'medium)
+))
+
+#+end_src
+
+Testing this as I tend to shift select:
+#+begin_src emacs-lisp
+(setq org-support-shift-select 't)
+;;(setq org-support-shift-select 'always) ; this is a bad idea as all the nice org shortcuts vanish
+#+end_src
+
+** Defining A Few Things
+
+#+begin_src emacs-lisp
+(add-hook 'org-mode-hook 'org-indent-mode)
+(add-hook 'org-mode-hook 'turn-on-flyspell)
+
+;; Removed:  "exchange.org" 
+(setq org-directory "~/Sync/org-roam/"
+      org-agenda-files '("agenda.org" "archive.org" "coaching.org" "meetings.org" "people.org" "calendar-dixon.org" "calendar-nitwit.org" "calendar-cv.org")
+      org-ellipsis " [+] "
+      org-startup-indented t
+      org-log-done 'time
+      org-return-follows-link  t
+      org-journal-dir "~/Sync/org-roam/daily/"
+      org-journal-date-format "%Y-%m-%d (%A) "
+      org-journal-file-format "%Y-%m-%d.org"
+      org-hide-emphasis-markers nil)
+
+(setq org-src-preserve-indentation nil
+      org-src-tab-acts-natively t
+      org-edit-src-content-indentation 0)
+
+;; better refile
+(setq org-refile-targets '((nil :maxlevel . 4) ("archive.org" :maxlevel . 1)))
+(setq org-outline-path-complete-in-steps nil)         ; Refile in a single go
+(setq org-refile-use-outline-path t)                  ; Show full paths for refiling
+
+(setq-default org-catch-invisible-edits 'smart)  ; prevent accidental destruction of invisible org text
+
+(require 'org-inlinetask)
+
+#+end_src
+
+#+begin_src emacs-lisp
+(add-hook 'org-mode-hook (lambda ()
+			   (add-function :before-until (local 'electric-pair-inhibit-predicate)
+					 (lambda (c) (eq c ?<)))))
+#+end_src
+
+** Org Modules
+To be honest, not sure if any of these are being used:
+#+begin_src emacs-lisp
+
+(setq org-modules '(org-habit  ;; support habits in agenda
+                    org-mouse  ;; mouse support for e.g. clicking on links
+                    org-protocol)
+      )
+
+(setq org-habit-graph-column 60)
+
+(eval-after-load 'org
+  '(org-load-modules-maybe t)
+  )
+
+;; Prepare stuff for org-export-backends
+(setq org-export-backends '(org latex icalendar html ascii)
+      )
+
+#+end_src
+
+** Org agenda customisations
+
+Full window for agenda view
+#+begin_src emacs-lisp
+(setq org-agenda-window-setup 'current-window)
+#+end_src
+
+** Org Speed Commands
+
+#+begin_src emacs-lisp
+;; org speed key commands
+(setq org-use-speed-commands t)
+(setq org-speed-commands (cons '("w" . widen) org-speed-commands))
+#+end_src
+
+** COMMENT Nicer org bullets with org-bars
+
+#+begin_src emacs-lisp
+(use-package org-bars
+  :ensure (:host github :repo "tonyaldon/org-bars")
+  :config
+  (require 'org-bars)
+  (add-hook 'org-mode-hook #'org-bars-mode)
+
+  (setq org-bars-stars '(:empty "*"
+                                :invisible "*"
+                                :visible "*"))
+
+  (setq org-bars-color-options '(:only-one-color t
+                                 :bar-color "#434c5e"))
+)
+#+end_src
+
+** Org nicer emphasis colouring
+Aligned with Nord theme
+#+begin_src emacs-lisp
+(setq org-emphasis-alist
+  '(("*" (bold :foreground "#CADABE" ))
+    ("/" (italic :foreground "#CEB6CA" ))
+    ("_" (underline :foreground "#BFD9D8" ))
+    ("=" (org-verbatim verbatim :background "#4c566a" :foreground "#CADABE" ))
+    ("~" (org-code verbatim :background "#1A1D23" :foreground "#CADABE" ))
+    ("+" (:strike-through t :foreground "#CADABE" ))))
+(setq org-hide-emphasis-markers nil)
+#+end_src
+
+** Org Todo Keywords
+This lets us create the various TODO tags that we can use in Org.
+
+#+begin_src emacs-lisp
+(setq org-todo-keywords        ; This overwrites the default Doom org-todo-keywords
+      '((sequence
+         "TODO(t!)"           ; A task that is ready to be tackled
+         "PROJ(p!)"           ; A project that contains other tasks
+         "DOIN(g!)"           ; Something is holding up this task
+         "|"                 ; The pipe necessary to separate "active" states and "inactive" states
+         "DONE(d!)"           ; Task has been completed
+         "CANCELLED(c!)" )))  ; Task has been cancelled
+
+;; I prefer to log TODO creation also
+(setq org-treat-insert-todo-heading-as-state-change t)
+;; log into LOGBOOK drawer
+(setq org-log-into-drawer t)
+
+(setq org-todo-keyword-faces
+  '(
+    ("TODO"      . (:foreground "#b48ead" :weight bold))
+    ("DOIN"     . "#a3be8c")
+    ("DONE"      . "#8fbcbb")
+    ("CANCELLED" . "#bf616a")
+    ("PROJ"      . "#d08770")
+   )
+)
+
+(setq org-tag-alist '((:startgroup . nil)
+                      ("climateview" . ?c)
+                      ("nitwit" . ?n)
+                      ("private" . ?p)
+                      (:endgroup . nil)
+                      ("other" . ?o)
+                      ("emacs" . ?e)))
+
+(setq org-tag-faces
+      '(("nitwit" . "#D08770")
+        ("climateview" . "#A3BE8C")
+        ("private" . "#B48EAD" )))
+
+(setq org-fontify-done-headline t)
+
+(custom-set-faces
+ '(org-headline-done
+            ((((class color) (min-colors 16) (background dark))
+               (:foreground "dim gray" :bold unspecified
+               :strike-through nil))))
+)
+
+#+end_src
+
+** Source Code Block Tag Expansion
+Org-tempo is a package that allows for '<s' followed by TAB to expand to a begin_src tag. 
+
+#+begin_src emacs-lisp
+(use-package org-tempo)
+#+end_src
+
+** Easier code bock for literate config
+While writing this configuration file in Org mode, I have to write code blocks all the time. Org has templates, so doing =<s TAB= creates a source code block. Here I create a custom template for emacs-lisp specifically. So, =<el TAB= creates the Emacs lisp code block and puts the cursor inside, etc:
+
+#+BEGIN_SRC emacs-lisp
+(eval-after-load 'org
+  '(progn
+      (add-to-list 'org-structure-template-alist '("ai" . "ai :maxtokens 512 :temperature 0.9
+[SYS]:  Answer in org-mode format with hierarchical bullet points in your answer. 
+
+[ME]:"))
+      (add-to-list 'org-structure-template-alist '("img" . "ai :image "))
+      (add-to-list 'org-structure-template-alist '("el" . "src emacs-lisp"))
+      (add-to-list 'org-structure-template-alist '("md" . "src markdown"))
+      (add-to-list 'org-structure-template-alist '("py" . "src python"))
+      (add-to-list 'org-structure-template-alist '("jl" . "src julia"))
+      (add-to-list 'org-structure-template-alist '("json" . "src json"))
+      (add-to-list 'org-structure-template-alist '("php" . "src php"))
+      (add-to-list 'org-structure-template-alist '("js" . "src javascript"))
+      (add-to-list 'org-structure-template-alist '("bash" . "src bash"))
+   )
+)
+#+END_SRC
+
+** COMMENT PlantUML support in Org
+NOTE: This is commented out because each brew update changes the path and that breaks Emacs completely... so when you need PlantUML, go find out which version and update this and run it manually:
+
+*** Test plantuml with nix
+#+begin_src emacs-lisp
+                                        ; plantuml-mode
+(use-package plantuml-mode
+  :ensure t
+  :config 
+  (setq plantuml-executable-path "/etc/profiles/per-user/mark/bin/plantuml")
+  (setq plantuml-default-exec-mode 'executable)
+  (setq plantuml-executable-args '("-tsvg" "-p" "-quiet"))
+  (add-to-list 'auto-mode-alist '("\\.plantuml\\'" . plantuml-mode))
+
+                                        ; patch plantuml to redirect stderr to a separate buffer:
+  (defun plantuml-executable-start-process (buf)
+    "Run PlantUML as an Emacs process and puts the output into the given buffer (as BUF) and sends any stderr output to an error buffer."
+    (make-process
+     :name "PLANTUML"
+     :buffer buf
+     :stderr (get-buffer-create "*PLANTUML-Error*")
+     :command (append (list plantuml-executable-path)
+                      plantuml-executable-args)))
+
+                                        ; Ugly hack to smoothen out preview displaying in a second frame without frame recursion
+  (defun plantuml-preview-string (prefix string)
+    "Preview diagram from PlantUML sources (as STRING), using prefix (as PREFIX)
+to choose where to display it."
+    (let ((b (get-buffer plantuml-preview-buffer)))
+      (when b
+        (kill-buffer b)))
+    (let* ((imagep (and (display-images-p)
+                        (plantuml-is-image-output-p)))
+           (buf (get-buffer-create plantuml-preview-buffer))
+           (coding-system-for-read (and imagep 'binary))
+           (coding-system-for-write (and imagep 'binary)))
+      (with-current-buffer buf
+        (delete-other-windows)
+        (image-toggle-display-text)
+        (erase-buffer))
+      (plantuml-exec-mode-preview-string prefix (plantuml-get-exec-mode) string buf)))
+  
+  )
+
+                                        ; plantuml in org
+(add-to-list 'org-src-lang-modes '("plantuml" . plantuml))
+#+end_src
+
+** Source Code Block Syntax Highlighting
+We want the same syntax highlighting in source blocks as in the native language files.
+
+#+begin_src emacs-lisp
+(setq org-src-fontify-natively t
+    org-src-tab-acts-natively t
+    org-confirm-babel-evaluate nil
+    org-edit-src-content-indentation 0)
+
+(org-babel-do-load-languages
+ 'org-babel-load-languages
+ '((python . t) (julia . t) (dot .) (plantuml . t)))
+#+end_src
+
+** Make M-RET Not Add Blank Lines
+#+begin_src emacs-lisp
+(setq org-blank-before-new-entry (quote ((heading . nil)
+                                         (plain-list-item . nil))))
+#+end_src
+
+** Tangle automatically
+
+#+begin_src emacs-lisp
+(use-package org-auto-tangle
+  :defer t
+  :ensure t
+  :hook (org-mode . org-auto-tangle-mode))
+#+end_src
+
+* ORG ROAM
+This is so fundamental for my Emacs use that it gets its own top header.
+
+** Install and configure org-roam:
+#+begin_src emacs-lisp
+;;(use-package emacsql-sqlite
+;;   :ensure t)
+(use-package emacsql
+   :ensure t)
+
+
+;;(setq org-roam-database-connector 'sqlite3)
+(setq  org-roam-directory (file-truename "~/Sync/org-roam"))
+
+(use-package org-roam
+      :ensure t
+      :after org emacsql
+      :init
+      (setq org-roam-v2-ack t) ;; acknowledge upgrade and remove warning at startup
+      :custom
+      (org-roam-directory (file-truename "~/Sync/org-roam"))
+      (org-roam-db-update-on-save t)
+      (define-key org-roam-mode-map [mouse-1] #'org-roam-visit-thing)
+
+      :bind (
+               ("C-c n l" . org-roam)
+               ("C-c n c" . org-roam-capture)
+               ("C-c n f" . org-roam-node-find)
+               ("C-c n b" . org-roam-buffer-toggle)
+               ("C-c n g" . org-roam-graph)
+               ("C-c n h" . org-id-get-create)
+               ("C-c n i" . org-roam-node-insert)
+               ("C-c n I" . org-roam-insert-immediate))
+      :config
+      (org-roam-db-autosync-mode)
+      (org-roam-setup)
+)
+#+end_src
+
+#+RESULTS:
+: [nil 26482 24057 703947 nil elpaca-process-queues nil nil 0 nil]
+
+To build the cache manually, one can run ~M-x org-roam-db-build-cache~. Cache builds may take a while the first time, but is often instantaneous in subsequent runs because it only reprocesses modified files.
+
+*** COMMENT Hide properties draw in org-roam
+#+begin_src emacs-lisp
+(defun org-hide-properties ()
+  "Hide all org-mode headline property drawers in buffer. Could be slow if it has a lot of overlays."
+  (interactive)
+  (save-excursion
+    (goto-char (point-min))
+    (while (re-search-forward
+            "^ *:properties:\n\\( *:.+?:.*\n\\)+ *:end:\n" nil t)
+      (let ((ov_this (make-overlay (match-beginning 0) (match-end 0))))
+        (overlay-put ov_this 'display "")
+        (overlay-put ov_this 'hidden-prop-drawer t))))
+  (put 'org-toggle-properties-hide-state 'state 'hidden))
+
+(defun org-show-properties ()
+  "Show all org-mode property drawers hidden by org-hide-properties."
+  (interactive)
+  (remove-overlays (point-min) (point-max) 'hidden-prop-drawer t)
+  (put 'org-toggle-properties-hide-state 'state 'shown))
+
+(defun org-toggle-properties ()
+  "Toggle visibility of property drawers."
+  (interactive)
+  (if (eq (get 'org-toggle-properties-hide-state 'state) 'hidden)
+      (org-show-properties)
+    (org-hide-properties)))
+
+#+end_src
+
+** Org capture templates
+This is a very personalised setup that could probably be greatly improved.
+#+begin_src emacs-lisp
+(setq org-capture-templates
+      '(("t" "Todo" entry (file+headline "~/Sync/org-roam/agenda.org" "Inbox")
+         "* TODO %?\n  %i\n  %a")
+        ("j" "Journal" entry (file+olp+datetree "~/Sync/org-roam/journal.org")
+         "* %?\nEntered on %U\n  %i\n  %a")
+        ("m" "Meeting"
+         entry (file+olp+datetree "~/Sync/org-roam/meetings.org")
+         "* %?  :meeting:%^g \n:Created: %T\n** Attendees\n*** \n** Notes\n** Action Items\n***   "
+         :tree-type week
+         :clock-in t
+         :clock-resume t
+         :empty-lines 0)
+        ("h" "Hack The Box Writeup"
+         entry (file+olp+datetree "~/Sync/org-roam/htb_labs_writeups.org")
+         "* %?  %^g \n:Created: %T\n** Recon\n\nnmap:\n#+begin_src bash\n\n#+end_src\n\nwhatweb:\n#+begin_src bash\n\n#+end_src\n\n\n** Summary\n\n\n** User\n\n\n** Root\n\n"
+         :tree-type day
+         :clock-in t
+         :clock-resume t
+         :empty-lines 0)
+        ("r" "Reply or act on an e-mail"  entry (file+headline "~/Sync/org-roam/agenda.org" "Inbox")
+         "* TODO E-mail: %a %:from %:subject")         
+        ("p" "Person"
+         entry (file+olp "~/Sync/org-roam/people.org" "Inbox" )
+         "* %?  :person: \n:Created: %T\nRun (C-c n h)"
+         :empty-lines 0)
+        ("c" "Coaching"
+         entry (file+olp+datetree "~/Sync/org-roam/coaching.org")
+         "* %? :meeting:%^g \n:Created: %T\n** Notes\n** Action Items\n*** TODO  "
+         :tree-type week
+         :clock-in t
+         :clock-resume t
+         :empty-lines 0)
+      ))
+
+(bind-key "C-c c" 'org-capture)
+(bind-key "C-c a" 'org-agenda)
+
+#+end_src
+
+** Org-roam searching
+Ripgrep for anything in my org-roam:
+#+begin_src emacs-lisp
+
+(defun mjd/org-roam-rg-search ()
+  "Search org-roam directory using consult-ripgrep. With live-preview."
+  (interactive)
+  (let ((consult-ripgrep-command "/opt/homebrew/bin/rg --null --ignore-case --type org --line-buffered --color=always --max-columns=500 --no-heading --line-number . -e ARG OPTS"))
+    (consult-ripgrep org-roam-directory)))
+(global-set-key (kbd "C-c n s") 'mjd/org-roam-rg-search)
+
+#+end_src
+
+** Org formatted copy
+Export nice HTML into the copy buffer:
+#+begin_src emacs-lisp
+
+(defun formatted-copy ()
+  "Export region to HTML, and copy it to the clipboard."
+  (interactive)
+  (save-window-excursion
+    (let* ((buf (org-export-to-buffer 'html "*Formatted Copy*" nil nil t t))
+           (html (with-current-buffer buf (buffer-string))))
+      (with-current-buffer buf
+        (shell-command-on-region
+         (point-min)
+         (point-max)
+         "textutil -stdin -format html -inputencoding UTF-8 -encoding UTF-8 -convert rtf -stdout | pbcopy"))
+      (kill-buffer buf))))
+
+(global-set-key (kbd "M-W") 'formatted-copy)
+
+#+end_src
+
+** COMMENT Org Translate
+Disabled for now - useful for when working on translation tasks though.
+
+#+begin_src emacs-lisp
+(use-package org-translate
+  :ensure t)
+
+#+end_src
+
+** Org export
+These days I don't do much exporting of my org notes, but just in case:
+#+begin_src emacs-lisp
+'(org-latex-text-markup-alist
+   '((bold . "\\textbf{%s}")
+     (code . protectedtexttt)
+     (italic . "\\emph{%s}")
+     (strike-through . "\\hl{%s}")
+     (underline . "\\uline{%s}")
+     (verbatim . protectedtexttt)))
+#+end_src
+
+*** COMMENT Disabled latex exporting tweaks
+#+begin_src emacs-lisp
+
+(add-to-list 'org-latex-classes
+             '("article-long"
+               "\\documentclass{article}"
+               ("\\section{%s}" . "\\section*{%s}")
+               ("\\subsection{%s}" . "\\subsection*{%s}")
+               ("\\paragraph{%s}" . "\\paragraph*{%s}")
+               ("\\subparagraph{%s}" . "\\subparagraph*{%s}")))
+
+(add-to-list 'org-latex-classes
+             '("book-noparts"
+               "\\documentclass{book}"
+               ("\\chapter{%s}" . "\\chapter*{%s}")
+               ("\\section{%s}" . "\\section*{%s}")
+               ("\\subsection{%s}" . "\\subsection*{%s}")
+               ("\\subsubsection{%s}" . "\\subsubsection*{%s}")
+               ("\\paragraph{%s}" . "\\paragraph*{%s}")))
+
+#+end_src
+
+** Org download
+#+begin_src emacs-lisp
+(use-package org-download
+   :ensure t)
+#+end_src
+
+#+RESULTS:
+: [nil 26331 1776 778231 nil elpaca-process-queues nil nil 0 nil]
+
+
+* NICER EMACS
+Scaled down Emacs to be mostly a pure /minad/ setup:
+** VERTICO - vertical completion
+https://github.com/minad/vertico
+Vertico provides a performant and minimalistic vertical completion UI based on the default completion system. The focus of Vertico is to provide a UI which behaves correctly under all circumstances. By reusing the built-in facilities system, Vertico achieves full compatibility with built-in Emacs completion commands and completion tables. Vertico only provides the completion UI but aims to be highly flexible, extendable and modular. Additional enhancements are available as extensions or complementary packages. The code base is small and maintainable. The main vertico.el package is only about 600 lines of code without white space and comments.
+
+*** COMMENT Evaluate using built-in icomplete instead of vertico
+
+#+begin_src emacs-lisp
+(setq completion-styles '(flex))
+
+(icomplete-vertical-mode)
+#+end_src
+
+*** Install vertico with some good settings
+
+#+begin_src emacs-lisp
+;; Enable vertico
+
+(use-package vertico
+  :ensure t
+  :init
+  (vertico-mode)
+
+  ;; Different scroll margin
+  (setq vertico-scroll-margin 0)
+
+  ;; Show more candidates
+  (setq vertico-count 12)
+
+  ;; Grow and shrink the Vertico minibuffer
+  (setq vertico-resize t)
+
+  ;; Optionally enable cycling for `vertico-next' and `vertico-previous'.
+  (setq vertico-cycle t)
+  )
+
+;; Persist history over Emacs restarts. Vertico sorts by history position.
+(use-package savehist
+  :init
+  (savehist-mode))
+
+;; A few more useful configurations...
+(use-package emacs
+  :init
+  ;; Add prompt indicator to `completing-read-multiple'.
+  ;; We display [CRM<separator>], e.g., [CRM,] if the separator is a comma.
+  (defun crm-indicator (args)
+    (cons (format "[CRM%s] %s"
+                  (replace-regexp-in-string
+                   "\\`\\[.*?]\\*\\|\\[.*?]\\*\\'" ""
+                   crm-separator)
+                  (car args))
+          (cdr args)))
+  (advice-add #'completing-read-multiple :filter-args #'crm-indicator)
+
+  ;; Do not allow the cursor in the minibuffer prompt
+  (setq minibuffer-prompt-properties
+        '(read-only t cursor-intangible t face minibuffer-prompt))
+  (add-hook 'minibuffer-setup-hook #'cursor-intangible-mode)
+
+  ;; Emacs 28: Hide commands in M-x which do not work in the current mode.
+  ;; Vertico commands are hidden in normal buffers.
+  ;; (setq read-extended-command-predicate
+  ;;       #'command-completion-default-include-p)
+
+  ;; Enable recursive minibuffers
+  (setq enable-recursive-minibuffers t))
+
+#+end_src
+
+#+RESULTS:
+
+** ORDERLESS - pattern match regardless of order
+
+#+begin_src emacs-lisp
+;; Optionally use the `orderless' completion style.
+(use-package orderless
+  :ensure t
+  :init
+  ;; Configure a custom style dispatcher (see the Consult wiki)
+  ;; (setq orderless-style-dispatchers '(+orderless-dispatch)
+  ;;       orderless-component-separator #'orderless-escapable-split-on-space)
+  (setq completion-styles '(orderless basic)
+        completion-category-defaults nil
+        completion-category-overrides '((file (styles partial-completion)))))
+
+;;(keymap-set vertico-map "?" #'minibuffer-completion-help)
+;;(keymap-set vertico-map "M-RET" #'minibuffer-force-complete-and-exit)
+;;(keymap-set vertico-map "M-TAB" #'minibuffer-complete)
+#+end_src
+
+#+RESULTS:
+: [nil 26787 13070 472905 nil elpaca-process-queues nil nil 0 nil]
+
+** CONSULT - search and navigation
+Gives better history in mini buffers, e.g. org-roam will remember the more recently used org notes, as well as give previews.
+
+*** Use consult package
+
+#+begin_src emacs-lisp
+;; Example configuration for Consult
+(use-package consult
+  :ensure t
+  ;; Replace bindings. Lazily loaded due by `use-package'.
+  :bind (;; C-c bindings (mode-specific-map)
+         ;;("C-c h" . consult-history)
+         ("C-c m" . consult-mode-command)
+         ("C-c k" . consult-kmacro)
+         ;; C-x bindings (ctl-x-map)
+         ("C-x M-:" . consult-complex-command)     ;; orig. repeat-complex-command
+         ("C-x b" . consult-buffer)                ;; orig. switch-to-buffer
+         ("C-x 4 b" . consult-buffer-other-window) ;; orig. switch-to-buffer-other-window
+         ("C-x 5 b" . consult-buffer-other-frame)  ;; orig. switch-to-buffer-other-frame
+         ("C-x r b" . consult-bookmark)            ;; orig. bookmark-jump
+         ("C-x p b" . consult-project-buffer)      ;; orig. project-switch-to-buffer
+         ;; Custom M-# bindings for fast register access
+         ("M-#" . consult-register-load)
+         ("M-'" . consult-register-store)          ;; orig. abbrev-prefix-mark (unrelated)
+         ("C-M-#" . consult-register)
+         ;; Other custom bindings
+         ("M-y" . consult-yank-pop)                ;; orig. yank-pop
+         ;; M-g bindings (goto-map)
+         ("M-g e" . consult-compile-error)
+         ("M-g f" . consult-flymake)               ;; Alternative: consult-flycheck
+         ("M-g g" . consult-goto-line)             ;; orig. goto-line
+         ("M-g M-g" . consult-goto-line)           ;; orig. goto-line
+         ("M-g o" . consult-outline)               ;; Alternative: consult-org-heading
+         ("M-g m" . consult-mark)
+         ("M-g k" . consult-global-mark)
+         ("M-g i" . consult-imenu)
+         ("M-g I" . consult-imenu-multi)
+         ;; M-s bindings (search-map)
+         ;;("M-s d" . consult-find)
+         ;;("M-s D" . consult-locate)
+         ;;("M-s g" . consult-grep)
+         ;;("M-s G" . consult-git-grep)
+         ("\C-r" . consult-ripgrep)
+         ("\C-s" . consult-line)
+         ;;("M-s L" . consult-line-multi)
+         ;;("M-s k" . consult-keep-lines)
+         ;;("M-s u" . consult-focus-lines)
+         ;; Isearch integration
+         ;;("M-s e" . consult-isearch-history)
+         :map isearch-mode-map
+         ("M-e" . consult-isearch-history)         ;; orig. isearch-edit-string
+         ;;("M-s e" . consult-isearch-history)       ;; orig. isearch-edit-string
+         ("M-s l" . consult-line)                  ;; needed by consult-line to detect isearch
+         ("M-s L" . consult-line-multi)            ;; needed by consult-line to detect isearch
+         ;; Minibuffer history
+         :map minibuffer-local-map
+         ("M-s" . consult-history)                 ;; orig. next-matching-history-element
+         ("M-r" . consult-history))                ;; orig. previous-matching-history-element
+
+  ;; Enable automatic preview at point in the *Completions* buffer. This is
+  ;; relevant when you use the default completion UI.
+  :hook (completion-list-mode . consult-preview-at-point-mode)
+
+  ;; The :init configuration is always executed (Not lazy)
+  :init
+
+  ;; Optionally configure the register formatting. This improves the register
+  ;; preview for `consult-register', `consult-register-load',
+  ;; `consult-register-store' and the Emacs built-ins.
+  (setq register-preview-delay 0.5
+        register-preview-function #'consult-register-format)
+
+  ;; Optionally tweak the register preview window.
+  ;; This adds thin lines, sorting and hides the mode line of the window.
+  (advice-add #'register-preview :override #'consult-register-window)
+
+  ;; Use Consult to select xref locations with preview
+  (setq xref-show-xrefs-function #'consult-xref
+        xref-show-definitions-function #'consult-xref)
+
+  ;; Configure other variables and modes in the :config section,
+  ;; after lazily loading the package.
+  :config
+
+  ;; Optionally configure preview. The default value
+  ;; is 'any, such that any key triggers the preview.
+  ;; (setq consult-preview-key 'any)
+  ;; (setq consult-preview-key (kbd "M-."))
+  ;; (setq consult-preview-key (list (kbd "<S-down>") (kbd "<S-up>")))
+  ;; For some commands and buffer sources it is useful to configure the
+  ;; :preview-key on a per-command basis using the `consult-customize' macro.
+  (consult-customize
+   consult-theme :preview-key '(:debounce 0.2 any)
+   consult-ripgrep consult-git-grep consult-grep
+   consult-bookmark consult-recent-file consult-xref
+   consult--source-bookmark consult--source-file-register
+   consult--source-recent-file consult--source-project-recent-file
+   ;; :preview-key (kbd "M-.")
+   :preview-key '(:debounce 0.4 any))
+
+
+
+  (consult-customize
+   ;; Disable preview for `consult-theme' completely.
+   ;;consult-theme :preview-key nil
+   ;; Set preview for `consult-buffer' to key `M-.'
+   ;;consult-buffer :preview-key (kbd "M-.")
+   ;; For `consult-line' change the prompt and specify multiple preview
+   ;; keybindings. Note that you should bind <S-up> and <S-down> in the
+   ;; `minibuffer-local-completion-map' or `vertico-map' to the commands which
+   ;; select the previous or next candidate.
+   consult-line :prompt "Search: "
+   :preview-key '("S-<down>" "S-<up>"))
+  
+
+  (defvar my-consult-line-map
+    (let ((map (make-sparse-keymap)))
+      (define-key map "\C-s" #'previous-history-element)
+      map))
+
+  (consult-customize consult-line :keymap my-consult-line-map) 
+  
+  ;; Optionally configure the narrowing key.
+  ;; Both < and C-+ work reasonably well.
+  (setq consult-narrow-key "<") ;; (kbd "C-+")
+
+)
+
+;;(defface bookmark-menu-heading nil "defined just to please nano")
+
+#+end_src
+
+#+RESULTS:
+: [nil 26854 34125 861071 nil elpaca-process-queues nil nil 0 nil]
+
+*** CONSULT - Org-roam
+
+#+begin_src emacs-lisp
+
+(use-package consult-org-roam
+   :ensure t
+   :after org-roam
+   :init
+   ;;(require 'consult-org-roam)
+   ;; Activate the minor mode
+   (consult-org-roam-mode 1)
+   :custom
+   ;; Use `ripgrep' for searching with `consult-org-roam-search'
+   (consult-org-roam-grep-func #'consult-ripgrep)
+   ;; Configure a custom narrow key for `consult-buffer'
+   (consult-org-roam-buffer-narrow-key ?r)
+   ;; Display org-roam buffers right after non-org-roam buffers
+   ;; in consult-buffer (and not down at the bottom)
+   (consult-org-roam-buffer-after-buffers t)
+   :config
+   ;; Eventually suppress previewing for certain functions
+   (consult-customize
+    consult-org-roam-forward-links
+    :preview-key (kbd "M-."))
+   :bind
+   ;; Define some convenient keybindings as an addition
+   ("C-c n e" . consult-org-roam-file-find)
+   ("C-c n b" . consult-org-roam-backlinks)
+   ("C-c n l" . consult-org-roam-forward-links)
+   ("C-c n r" . consult-org-roam-search))
+
+#+end_src
+
+#+RESULTS:
+: [nil 26787 13028 439031 nil elpaca-process-queues nil nil 0 nil]
+
+** MARGINALIA - marginalia on minubuffer completions
+Adds nice descriptions to the right of stuff in the minibuffer
+
+#+begin_src emacs-lisp
+;; Enable rich annotations using the Marginalia package
+(use-package marginalia
+  :ensure t
+  ;; Either bind `marginalia-cycle' globally or only in the minibuffer
+  :bind (("M-A" . marginalia-cycle)
+         :map minibuffer-local-map
+         ("M-A" . marginalia-cycle))
+
+  ;; The :init configuration is always executed (Not lazy!)
+  :init
+
+  ;; Must be in the :init section of use-package such that the mode gets
+  ;; enabled right away. Note that this forces loading the package.
+  (marginalia-mode))
+#+end_src
+
+#+RESULTS:
+: [nil 26787 13086 927365 nil elpaca-process-queues nil nil 0 nil]
+
+
+** Casual: Transient dired niceness
+A collection of opinionated Transient-based keyboard-driven user interfaces for various built-in Emacs modes.
+
+
+#+begin_src emacs-lisp
+  (use-package casual
+    :ensure t
+    :bind (:map dired-mode-map
+                ("?" . 'casual-dired-tmenu) 
+                )
+    ;:bind (:map eshell-mode-map
+    ;            ("C-o" . 'casual-eshell-tmenu)
+    ;            )
+    )
+#+end_src
+
+#+RESULTS:
+: [nil 26824 17729 192982 nil elpaca-process-queues nil nil 0 nil]
+
+** COMMENT Citar
+
+##+begin_src emacs-lisp
+(use-package citar
+  :ensure t
+  :no-require
+  :custom
+  (org-cite-global-bibliography '("~/Sync/org-roam/references.bib"))
+  (org-cite-insert-processor 'citar)
+  (org-cite-follow-processor 'citar)
+  (org-cite-activate-processor 'citar)
+  (citar-bibliography org-cite-global-bibliography)
+  ;; optional: org-cite-insert is also bound to C-c C-x C-@
+  :bind
+  (:map org-mode-map :package org ("C-c b" . #'org-cite-insert)))
+
+#+end_src
+
+##+begin_src emacs-lisp
+(use-package citar-org-roam
+  :ensure t
+  :after citar org-roam
+  :no-require
+  :config (citar-org-roam-mode))
+#+end_src
+
+** Which-Key
+
+#+begin_src emacs-lisp
+  (use-package which-key
+    :ensure t
+    :config
+    (setq which-key-idle-delay 1.0)
+    ;; Set the maximum length (in characters) for key descriptions (commands or
+    ;; prefixes). Descriptions that are longer are truncated and have ".." added.
+    ;; This can also be a float (fraction of available width) or a function.
+    (setq which-key-max-description-length 27)
+    ;; Use additional padding between columns of keys. This variable specifies the
+    ;; number of spaces to add to the left of each column.
+    (setq which-key-add-column-padding 0)
+    ;; Set the prefix string that will be inserted in front of prefix commands
+    ;; (i.e., commands that represent a sub-map).
+    (setq which-key-prefix-prefix "+" )
+    ;; Show the key prefix on the left, top, or bottom (nil means hide the prefix).
+    ;; The prefix consists of the keys you have typed so far. which-key also shows
+    ;; the page information along with the prefix.
+    (setq which-key-show-prefix 'left)
+
+    ;; Set to t to show the count of keys shown vs. total keys in the mode line.
+    (which-key-setup-side-window-bottom)
+    (setq which-key-show-remaining-keys nil)
+    (which-key-mode)
+    )
+#+end_src
+
+#+RESULTS:
+: [nil 26787 13105 80660 nil elpaca-process-queues nil nil 0 nil]
+
+** COMMENT Jinx - Enchanted Spell Checker
+Jinx is a fast just-in-time spell-checker for Emacs. Jinx highlights misspelled words in the text of the visible portion of the buffer. For efficiency, Jinx highlights misspellings lazily, recognizes window boundaries and text folding, if any. For example, when unfolding or scrolling, only the newly visible part of the text is checked if it has not been checked before. Each misspelling can be corrected from a list of dictionary words presented as a completion menu.
+
+#+begin_src emacs-lisp
+(use-package jinx
+  :ensure t
+  :hook (emacs-startup . global-jinx-mode)
+  :bind (("M-$" . jinx-correct)
+         ("C-M-$" . jinx-languages)))
+#+end_src
+
+#+RESULTS:
+: [nil 26787 16860 265840 nil elpaca-process-queues nil nil 0 nil]
+
+* OTHER STUFF
+** COMMENT Slack
+
+#+begin_src emacs-lisp
+(use-package emacs-slack
+  :ensure (:type git :host github :repo "ag91/emacs-slack" :files ("*.el"))
+)
+#+end_src
+
+** Magit
+
+#+begin_src emacs-lisp
+(use-package magit
+  :ensure t
+  :bind (:map magit-section-mode-map
+              ("C-a" . magit-section-up)))
+#+end_src
+
+#+RESULTS:
+: [nil 26851 52595 566593 nil elpaca-process-queues nil nil 0 nil]
+** COMMENT Mastodon
+
+#+begin_src emacs-lisp
+(use-package mastodon
+  :ensure t
+  :config
+  (setq mastodon-instance-url "https://emacs.ch"
+          mastodon-active-user "dixon"))
+
+(use-package mpv
+  :ensure t
+  :after mastodon)
+#+end_src
+
+#+RESULTS:
+: [nil 26320 8069 482746 nil elpaca-process-queues nil nil 0 nil]
+
+** AI / ChatGPT
+*** Copilot
+
+#+begin_src emacs-lisp
+(use-package editorconfig
+  :ensure t)
+
+(use-package jsonrpc)
+
+(use-package dash
+  :ensure t)
+
+(use-package track-changes
+  :ensure t)
+
+(use-package copilot
+  :ensure (:host github :repo "copilot-emacs/copilot.el" :files ("*.el"))
+  :after (editorconfig jsonrpc dash)
+  :config
+  (add-hook 'prog-mode-hook 'copilot-mode)
+
+  (define-key copilot-completion-map (kbd "<tab>") 'copilot-accept-completion)
+  (define-key copilot-completion-map (kbd "TAB") 'copilot-accept-completion)
+)
+
+#+end_src
+
+#+RESULTS:
+: [nil 26336 22304 640100 nil elpaca-process-queues nil nil 0 nil]
+*** COMMENT Aider
+
+#+begin_src emacs-lisp
+(use-package aider
+  :ensure (:host github :repo "tninja/aider.el" :files ("aider.el"))
+  :config
+  ;; Use claude-3-5-sonnet cause it is best in aider benchmark
+  (setq aider-args '("--model" "o3-mini" "--no-auto-commits"))
+  ;; Or use chatgpt model since it is most well known
+  ;; (setq aider-args '("--model" "o3-mini"))
+  ;; (setenv "OPENAI_API_KEY" <your-openai-api-key>)
+  ;; Or use gemini v2 model since it is very good and free
+  ;; (setq aider-args '("--model" "gemini/gemini-exp-1206"))
+  ;; (setenv "GEMINI_API_KEY" <your-gemini-api-key>)
+  ;; Or use your personal config file
+  ;; (setq aider-args `("--config" ,(expand-file-name "~/.aider.conf.yml")))
+  ;; ;;
+  ;; Optional: Set a key binding for the transient menu
+  (global-set-key (kbd "C-c a") 'aider-transient-menu))
+#+end_src
+*** Claude Code
+
+#+begin_src emacs-lisp
+(setq claude-code-terminal-backend 'vterm)
+
+(use-package claude-code 
+  :ensure (:host github :repo "stevemolitor/claude-code.el")
+  :config   
+  (claude-code-mode)
+  :bind-keymap ("C-x c" . claude-code-command-map)
+  
+  ;; Optionally define a repeat map so that "M" will cycle thru Claude auto-accept/plan/confirm modes after invoking claude-code-cycle-mode / C-c M.
+  :bind
+  (:repeat-map my-claude-code-map ("M" . claude-code-cycle-mode)))
+
+;; Bar cursor that blinks to hollow box
+;; The format is (CURSOR-ON BLINKING-FREQUENCY CURSOR-OFF)
+;; Cursor type options: 'box, 'hollow, 'bar, 'hbar, or nil
+(setq claude-code-eat-read-only-mode-cursor-type '(bar 1.0 hollow))
+
+;; Control eat scrollback size for longer conversations
+;; The default is 131072 characters, which is usually sufficient
+;; For very long Claude sessions, you may want to increase it
+;; WARNING: Setting to nil (unlimited) is NOT recommended with Claude Code
+;; as it can cause severe performance issues with long sessions
+(setq eat-term-scrollback-size 500000)  ; Increase to 500k characters
+
+(setq claude-code-display-window-fn #'display-buffer)
+#+end_src
+
+#+RESULTS:
+: display-buffer
+
+** E-mail - switched to NotMuch
+First fix a Mac problem with the notmuch library not being found by gmi:
+
+#+begin_src emacs-lisp
+(let ((current-path (getenv "DYLD_FALLBACK_LIBRARY_PATH"))
+      (new-path "/opt/homebrew/lib"))
+  (setenv "DYLD_FALLBACK_LIBRARY_PATH" (concat current-path ":" new-path)))
+#+end_src
+
+#+begin_src emacs-lisp
+(require 'smtpmail)
+
+(use-package notmuch
+  :ensure t
+  ;;no-require
+  :custom
+  (notmuch-tagging-keys '(
+                          ("a" notmuch-archive-tags "Archive")
+                          ("u" notmuch-show-mark-read-tags "Mark read")
+                          ("s" ("+spam" "-inbox" "-unread") "Mark as spam")
+                          ("d" ("+deleted" "-inbox" "-unread") "Delete")
+                          )
+                        )
+  
+  :config
+  ;;Show headers by default
+  (setq notmuch-message-headers-visible t)
+
+  (setq message-sendmail-f-is-eval 't)
+  (setq message-kill-buffer-on-exit t)
+  (setq notmuch-search-sort-order 'newest-first)
+  (setq notmuch-search-oldest-first nil) ;; doesn't seem to do anything!
+  
+  (setq mail-specify-envelope-from t
+        message-sendmail-envelope-from 'header
+        mail-envelope-from 'header)
+
+  (setq sendmail-program (expand-file-name "~/mail/sendmail.gmi"))
+  
+  ;;(setq message-sendmail-extra-arguments '("send" "--quiet" "-t" "-C" "~/mail/dixon.gmail"))
+  (setq notmuch-fcc-dirs nil) ;; let gmail take care of sent mail
+
+  (setq notmuch-saved-searches
+   '((:name "inbox (ALL)" :query "tag:inbox" :count-query "tag:inbox AND tag:unread" :sort-order newest-first :key "i")
+     (:name "inbox (NW)" :query "tag:inbox AND tag:nitwit" :sort-order newest-first :key "n")
+     (:name "unread (NW)" :query "tag:unread AND tag:nitwit" :sort-order newest-first)
+     (:name "sent (NW)" :query "tag:sent AND tag:nitwit" :sort-order newest-first :key "w")
+     (:name "all mail (NW)" :query "tag:nitwit" :sort-order newest-first)
+     
+     (:name "inbox (D)" :query "tag:inbox AND tag:dixon" :sort-order newest-first :key "d")
+     (:name "unread (D)" :query "tag:unread AND tag:dixon" :sort-order newest-first)
+     (:name "sent (D)" :query "tag:sent AND tag:dixon" :sort-order newest-first :key "s")
+     (:name "all mail (D)" :query "tag:dixon" :sort-order newest-first)
+     
+     (:name "inbox (CV)" :query "tag:inbox AND tag:cv" :sort-order newest-first :key "c")
+     (:name "unread (CV)" :query "tag:unread AND tag:cv" :sort-order newest-first)
+     (:name "sent (CV)" :query "tag:sent AND tag:cv" :sort-order newest-first :key "v")
+     (:name "all main (CV)" :query "tag:cv" :sort-order newest-first)
+     (:name "drafts" :query "tag:draft" :sort-order newest-first)))
+
+  ; fastkeys:
+  (define-key notmuch-search-mode-map "a"
+              (lambda ()
+                "toggle archive and unread tag for message"
+                (interactive)
+                (progn 
+                  (if (member "inbox" (notmuch-search-get-tags))
+                      (notmuch-search-tag (list "-inbox" "-new" "-unread"))
+                    (notmuch-search-tag (list "+inbox" "+unread")))
+                  (notmuch-search-next-thread)
+                  (recenter)
+                  )
+                )
+              )  
+  ; And create an org todo item from an email:
+  (defun capture-mail()
+    "Capture mail to org mode."
+    (interactive)
+    (org-notmuch-store-link)
+    (org-capture nil "r")
+    )
+  (bind-key "T" 'capture-mail notmuch-search-mode-map)
+  (bind-key "T" 'capture-mail notmuch-show-mode-map)
+  
+  )
+
+#+end_src
+
+Notes: nice looking notmuch config tricks here:
+https://firminmartin.com/en/posts/2020/10/read_email_in_emacs_with_notmuch/
+
+TODO: What is mm-text-html-renderer ?
+
+*** Configure XWidget HTML renderer
+If this works...
+
+#+begin_src emacs-lisp
+(use-package w3m
+  :ensure t
+  :config
+  (setq w3m-default-display-inline-images t)
+)
+(setq w3m-default-display-inline-images t)
+#+end_src
+
+#+begin_src emacs-lisp
+(require 'xwidget)
+
+(setq mm-default-directory "/Users/Mark/Downloads")
+(setq mm-tmp-directory "/tmp")
+
+(defun md-render-html (&optional handle)
+  (let ((article-buffer (current-buffer)))
+    (unless handle
+      (setq handle (mm-dissect-buffer t)))
+    (save-restriction
+      (narrow-to-region (point) (point))
+      (save-excursion
+	(mm-with-part handle
+	  (let* ((coding-system-for-read 'utf-8)
+		 (coding-system-for-write 'utf-8)
+		 (default-process-coding-system
+		   (cons coding-system-for-read coding-system-for-write))
+		 (charset (mail-content-type-get (mm-handle-type handle)
+						 'charset)))
+	    (when (and charset
+		       (setq charset (mm-charset-to-coding-system
+				      charset nil t))
+		       (not (eq charset 'ascii)))
+	      (insert (prog1
+			  (decode-coding-string (buffer-string) charset)
+			(erase-buffer)
+			(mm-enable-multibyte))))
+	    (setq tf-handle "/tmp/mail-preview.html")
+            (write-region (point-min) (point-max) tf-handle nil)
+            (xwidget-webkit-new-session (concat "file://" tf-handle))
+            )))
+      )))
+
+
+(setq mm-text-html-renderer 'md-render-html)
+(setq mm-inline-text-html-renderer 'md-render-html)
+(setq mm-text-html-renderer 'w3m)
+(setq mm-inline-text-html-renderer 'w3m)
+
+(setq mm-w3m-safe-url-regexp nil)
+
+(defun md/notmuch-show-pop-attachment-to-buffer ()
+  (interactive) ; This line is important
+  ())
+(setq notmuch-show-part-button-default-action  'md/notmuch-show-pop-attachment-to-buffer)
+
+(setq mm-enable-external 't)
+
+
+#+end_src
+
+#+begin_src emacs-lisp
+(setq mm-w3m-safe-url-regexp nil)
+
+(defun mjd/w3m-view-image-generic-browser ()
+    (interactive)
+    (let ((url (w3m-url-valid (w3m-image))))
+      (if url
+        (browse-url-firefox url)
+        (w3m-message "No image at point"))))
+
+(setq browse-url-firefox-program "/Applications/Firefox.app/Contents/MacOS/firefox")
+(setq browse-url-generic-program "/Applications/Firefox.app/Contents/MacOS/firefox"
+      browse-url-browser-function 'browse-url-generic)
+
+
+(setq browse-url-browser-function 'browse-url-firefox)
+#+end_src
+
+*** COMMENT Notmuch links to Org
+Borrowed from https://gist.github.com/fedxa/fac592424473f1b70ea489cc64e08911
+
+#+begin_src emacs-lisp
+
+;;; For Org versions before 9.0
+;; (org-add-link-type "notmuch" 'org-notmuch-open)
+;; (add-hook 'org-store-link-functions 'org-notmuch-store-link)
+
+
+;;(org-link-set-parameters "notmuch"
+;;			 :follow 'org-notmuch-open
+;;			 :store 'org-notmuch-store-link)
+
+(defun org-notmuch-open (id)
+  "Visit the notmuch message or thread with id ID."
+  (notmuch-show id))
+
+(defun org-notmuch-store-link ()
+  "Store a link to a notmuch mail message."
+  (pcase major-mode
+    ('notmuch-show-mode
+     ;; Store link to the current message
+     (let* ((id (notmuch-show-get-message-id))
+	    (link (concat "notmuch:" id))
+	    (description (format "Mail: %s" (notmuch-show-get-subject))))
+       (org-store-link-props
+	:type "notmuch"
+	:link link
+	:description description)))
+    ('notmuch-search-mode
+     ;; Store link to the thread on the current line
+     (let* ((id (notmuch-search-find-thread-id))
+	    (link (concat "notmuch:" id))
+	    (description (format "Mail: %s" (notmuch-search-find-subject))))
+       (org-store-link-props
+	:type "notmuch"
+	:link link
+	:description description)))))
+    
+(provide 'org-notmuch)
+
+#+end_src
+
+
+
+
+
+
+
+
+
+> 

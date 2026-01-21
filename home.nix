@@ -32,39 +32,84 @@ in
   # environment.
   home.packages = with pkgs; [
     # Browsers
-    vivaldi
     firefox
-    librewolf
     chromium
 
     # Apps
     slack
-    bitwarden
+    bitwarden-desktop
     kitty
     dropbox
     polychromatic
+
+    # Unix-y tools:
+    ripgrep
+    fd
+    curl
+    less
+    tldr
+    grc
+    exiftool
+    ispell
+    jq
+    fswatch
+    tmux
+    tmuxPlugins.nord
+
+    # File management
+    tree
+    zip
+    xz
+    unzip
+    unrar
+    p7zip
+    gdu  # cli disk usage tool
     
     # Programming
+    claude-code
     cmake
     gnumake
     libtool
     gcc
-    julia
+    julia-bin
     nodejs
 
-    # Python
-    python312
-    # pkgs.python312Packages.conda
+    z3
 
+    uv # python package manager
+    # Python
+    # Python packages - using withPackages approach for a coherent environment
+    # This ensures all packages use the same Python interpreter and dependencies are resolved correctly
+    (python312.withPackages (p: with p; [
+      # Documentation packages
+      # pymdown-extensions
+      # mkdocs-material
+      # mkdocs-material-extensions
+      
+      # Development and utilities
+      tree-sitter-python
+      #requests
+      #flake8
+      
+      # Development tools
+      # pytest
+      #black
+      #isort
+      
+      #z3-solver # companion to z3
+    ]))
+    
     # DB
     sqlite
 
     # Other
     yubioath-flutter
     office-code-pro
+    notmuch # for emacs
     w3m
-    zotero_7
+    zotero
     mkdocs
+
     
     # zoom-us # broken screen sharing
     pinnedZoom     # use old version for now
@@ -102,13 +147,131 @@ in
     userEmail = "mark@nitwit.se";
   };
 
-  programs.fish.enable = true;
-
-  programs.emacs = {
+  programs.fish =  {
     enable = true;
-    package = pkgs.emacs30-gtk3;
+    shellAliases = {
+      python = "/etc/profiles/per-user/$USER/bin/python";  # also fine
+    };
+  
+    interactiveShellInit = ''
+            set fish_greeting # Disable greeting
+            fish_add_path $HOME/.npm-global/bin
+            fish_add_path $HOME/.local/bin
+            fish_add_path /etc/profiles/per-user/$USER/bin/
+    '';
+    plugins = [
+      # Enable a plugin (here grc for colorized command output) from nixpkgs
+      { name = "grc"; src = pkgs.fishPlugins.grc.src; }
+      # Manually packaging and enable a plugin
+      {
+        name = "z";
+        src = pkgs.fetchFromGitHub {
+          owner = "jethrokuan";
+          repo = "z";
+          rev = "e0e1b9dfdba362f8ab1ae8c1afc7ccf62b89f7eb";
+          sha256 = "0dbnir6jbwjpjalz14snzd3cgdysgcs3raznsijd6savad3qhijc";
+        };
+      }
+    ];
   };
 
+
+  #programs.emacs = {
+  #  enable = true;
+  #  package = pkgs.emacs; #30-gtk3;
+  #};
+
+  programs.tmux = {
+    enable = true;
+    clock24 = true;
+    mouse = true;
+    terminal = "tmux-256color";
+    historyLimit = 100000;
+
+    plugins = with pkgs.tmuxPlugins;
+      [
+        nord
+        better-mouse-mode
+        yank
+        
+        # These two need to be at the end
+        {
+          plugin = resurrect;  # Restore sessions
+          extraConfig = ''
+            set -g @resurrect-capture-pane-contents 'on'
+          '';
+        }        
+        {
+          plugin = continuum;  # Auto-save sessions
+          extraConfig = ''
+            set -g @continuum-restore 'on'
+            set -g @continuum-boot 'on'
+            set -g @continuum-save-interval '10'
+            # set -g status-right 'Continuum status: #{continuum_status}
+          '';
+        }
+      ];
+    
+    extraConfig = "
+    # used for less common options, intelligently combines if defined in multiple places.
+
+      set -g default-terminal 'tmux-256color'
+      set -ag terminal-overrides ',xterm-256color:RGB'
+      bind-key C-b last-window
+
+      # Emacs key bindings in tmux command prompt (prefix + :) are better than
+      # vi keys, even for vim users
+      set -g status-keys emacs
+
+      # Start windows at 1 instead of 0
+      set -g base-index 1
+
+      # Terminal title settings
+      set -g set-titles on
+      set -g set-titles-string '#S / #W'
+
+
+      # Status bar at top
+      set-option -g status-position top
+      #set -Fg 'status-format[0]' '#{status-format[1]}'
+      #set -g 'status-format[0]' ''
+      #set -g status 1
+  ";
+  }; 
+
+  programs.wezterm = {
+    enable = true;
+    extraConfig = ''
+      local config = wezterm.config_builder()
+      config.font_size = 15.0
+      -- config.font = wezterm.font('Office Code Pro')
+      -- config.font = wezterm.font_with_fallback { 'Office Code Pro', 'MesloLGL Nerd Font Mono',}
+      config.font = wezterm.font('MesloLGS Nerd Font Mono')
+      config.macos_window_background_blur = 30
+      config.color_scheme = 'nord'
+      config.window_background_opacity = 1
+      config.audible_bell = 'Disabled'
+      config.front_end = 'WebGpu'
+      config.window_decorations = 'INTEGRATED_BUTTONS|RESIZE'
+      config.hide_tab_bar_if_only_one_tab = true
+      config.warn_about_missing_glyphs = false
+      config.keys = {
+        {key="Enter", mods="SHIFT", action=wezterm.action{SendString="\x1b\r"}},
+      }
+      return config
+    '';
+  };
+
+  # NOTE: If imports are failing - don't forget to add them to git!
+  imports = [
+    #./packages/fish/fish.nix
+    ./starship/starship.nix
+    #./packages/git/git.nix
+    #./packages/syncthing/syncthing.nix
+    #./packages/alacritty/alacritty.nix
+    ./emacs/emacs.nix
+  ];
+  
   # Let Home Manager install and manage itself.
   programs.home-manager.enable = true;
 }

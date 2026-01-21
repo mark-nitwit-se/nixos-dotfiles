@@ -61,14 +61,13 @@
   networking.hostName = "nixos"; # Define your hostname.
   networking.hostId = "ef1fae6c";
   # Pick only one of the below networking options.
-  #networking.wireless.enable = true;  # Enables wireless support via wpa_supplicant.
-  networking.wireless.networks = {
-    Nitwit = {
-      pskRaw = "17e79af8212568e3f715f441fa011d74c360ab3f8e398a460f24e333d6100441";
-    };
-  };
+  #networking.wireless.networks = {
+  #  Nitwit = {
+  #    pskRaw = "17e79af8212568e3f715f441fa011d74c360ab3f8e398a460f24e333d6100441";
+  #  };
+  #};
 
-  # networking.networkmanager.enable = true;  # Easiest to use and most distros use this by default.
+  networking.networkmanager.enable = true;  # Easiest to use and most distros use this by default.
 
   # Set your time zone.
   time.timeZone = "Europe/Stockholm";
@@ -87,13 +86,17 @@
 
   # Enable the X11 windowing system.
   services.xserver.enable = true;
-  services.xserver.videoDrivers = [ "nvidia" ]; # "displaylink" ];
-  services.xserver.displayManager.gdm.enable = true;
-  services.xserver.displayManager.gdm.wayland = false;
-  services.xserver.desktopManager.gnome.enable = true;
-  #services.xserver.displayManager.sessionCommands = ''
-  #  ${lib.getBin pkgs.xorg.xrandr}/bin/xrandr --setprovideroutputsource 2 0
-  #;
+  services.xserver.videoDrivers = [ "modesetting" "nvidia" ];  # Intel primary, NVIDIA for external displays
+  services.displayManager.gdm.enable = true;
+  services.desktopManager.gnome.enable = true;
+
+  # To disable installing GNOME's suite of applications
+  # and only be left with GNOME shell.
+  services.gnome.core-apps.enable = false;
+  services.gnome.core-developer-tools.enable = false;
+  services.gnome.games.enable = false;
+  environment.gnome.excludePackages = with pkgs; [ gnome-tour gnome-user-docs ];
+
 
   #hardware.opengl = {
   #  enable = true;
@@ -103,24 +106,44 @@
   hardware.graphics.enable = true;
   hardware.graphics.enable32Bit = true;
 
+  # NVIDIA enabled with coarse-grained power management
+  # GPU suspends when idle, wakes for external displays
   hardware.nvidia = {
     modesetting.enable = true;
     powerManagement = {
       enable = true;
-      finegrained = false;
+      finegrained = false;  # Coarse-grained (RTX 2070 doesn't support fine-grained)
     };
-    open = true;
-    nvidiaSettings = true;
-    package = config.boot.kernelPackages.nvidiaPackages.stable;
-    #prime.reverseSync.enable = true;
-    prime.sync.enable = true;
-    prime.allowExternalGpu = false;
-    prime.nvidiaBusId = "PCI:1:0:0";
-    prime.intelBusId  = "PCI:0:2:0";
+    open = false;
+    prime = {
+      sync.enable = false;
+      offload.enable = true;
+      offload.enableOffloadCmd = true;
+      nvidiaBusId = "PCI:1:0:0";
+      intelBusId  = "PCI:0:2:0";
+    };
   };
-  hardware.graphics.extraPackages = [
-     pkgs.nvidia-vaapi-driver
+
+  # Blacklist nouveau to ensure proprietary NVIDIA driver is used
+  boot.blacklistedKernelModules = [ "nouveau" ];
+
+  # Coarse-grained power management for NVIDIA (0x01)
+  # GPU will suspend when idle and wake for external displays
+  boot.kernelParams = [ "nvidia.NVreg_DynamicPowerManagement=0x01" ];
+
+  # Intel hardware video acceleration
+  hardware.graphics.extraPackages = with pkgs; [
+    intel-media-driver    # VAAPI for Intel (broadwell+)
+    intel-vaapi-driver    # Older VAAPI driver (fallback)
   ];
+  #hardware.graphics.extraPackages = [
+  #   pkgs.nvidia-vaapi-driver
+  #];
+
+  # Tell Electron / Chrome apps not to fight Wayland
+  environment.sessionVariables = {
+    NIXOS_OZONE_WL = "1";
+  };
 
   # Configure keymap in X11
   # services.xserver.xkb.layout = "us";
@@ -169,7 +192,7 @@
 
   # Enable power management
   powerManagement.enable = true;
-  powerManagement.powertop.enable = false; # disable powertop auto tuning on startup - let tlp do the work
+  powerManagement.powertop.enable = false; # Let TLP handle power management
 
   services.power-profiles-daemon.enable = false; # Disable GNOMEs power management
   services.system76-scheduler.settings.cfsProfiles.enable = true; # Better scheduling for CPU cycles - thanks System76!!!
@@ -194,11 +217,16 @@
         CPU_MIN_PERF_ON_AC = 0;
         CPU_MAX_PERF_ON_AC = 50; # 100;
         CPU_MIN_PERF_ON_BAT = 0;
-        CPU_MAX_PERF_ON_BAT = 25;
+        CPU_MAX_PERF_ON_BAT = 30;
 
         #Optional helps save long term battery health
         START_CHARGE_THRESH_BAT0 = 60; # 60 and below it starts to charge
         STOP_CHARGE_THRESH_BAT0 = 80; # 80 and above it stops charging
+
+        # Runtime power management for all devices
+        RUNTIME_PM_ON_AC = "auto";
+        RUNTIME_PM_ON_BAT = "auto";
+        RUNTIME_PM_DRIVER_DENYLIST = "mei_me nvidia";  # Let NVIDIA handle its own power management
       };
   };
 
@@ -224,9 +252,9 @@
   # $ nix search wget
   environment.systemPackages = with pkgs; [
     # emacs # Do not forget to add an editor to edit configuration.nix! The Nano editor is also installed by default.
-    nvidia-vaapi-driver
-    vaapiVdpau
-    libvdpau-va-gl
+    # nvidia-vaapi-driver  # NVIDIA disabled
+    # libva-vdpau-driver   # NVIDIA disabled
+    # libvdpau-va-gl       # NVIDIA disabled
     libva
     libva-utils
     pciutils
@@ -240,7 +268,6 @@
     fzf
     fishPlugins.grc
     grc
-    tlp # power management
   ];
 
 
@@ -279,6 +306,15 @@
   # Enable the OpenSSH daemon.
   services.openssh.enable = true;
 
+
+  fonts.packages = [
+    pkgs.office-code-pro
+    pkgs.julia-mono
+    pkgs.nerd-fonts.meslo-lg
+    pkgs.nerd-fonts._0xproto
+    pkgs.nerd-fonts.droid-sans-mono
+  ];
+  
   # Open ports in the firewall.
   # networking.firewall.allowedTCPPorts = [ ... ];
   # networking.firewall.allowedUDPPorts = [ ... ];
