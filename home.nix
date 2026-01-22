@@ -259,12 +259,12 @@ in
       -- No client-side decorations for tiling WM
       config.window_decorations = 'NONE'
       
-      -- Add bottom padding to prevent clipping
+      -- No padding needed with Niri
       config.window_padding = {
         left = 0,
         right = 0,
         top = 0,
-        bottom = 22,
+        bottom = 0,
       }
       
       config.keys = {
@@ -282,6 +282,7 @@ in
     #./packages/syncthing/syncthing.nix
     #./packages/alacritty/alacritty.nix
     ./emacs/emacs.nix
+    ./niri/niri.nix
   ];
   
   # Let Home Manager install and manage itself.

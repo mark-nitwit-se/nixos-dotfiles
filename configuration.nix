@@ -100,6 +100,12 @@
   services.displayManager.gdm.enable = true;
   services.desktopManager.gnome.enable = true;
 
+  # Enable Niri compositor (alongside Gnome)
+  programs.niri.enable = true;
+  
+  # Ensure both GNOME and Niri sessions are available in GDM
+  services.displayManager.sessionPackages = [ pkgs.gnome-session.sessions ];
+
   # To disable installing GNOME's suite of applications
   # and only be left with GNOME shell.
   services.gnome.core-apps.enable = false;
@@ -115,6 +121,10 @@
   #};
   hardware.graphics.enable = true;
   hardware.graphics.enable32Bit = true;
+
+  # Enable Bluetooth for Noctalia features
+  hardware.bluetooth.enable = true;
+  hardware.bluetooth.powerOnBoot = true;
 
   # Thinkpad 490 has Intel-only graphics (no NVIDIA GPU)
   # All NVIDIA configuration disabled for this hardware
@@ -181,6 +191,9 @@
   # Enable power management
   powerManagement.enable = true;
   powerManagement.powertop.enable = false; # Let TLP handle power management
+
+  # Enable UPower for battery monitoring (needed by Noctalia)
+  services.upower.enable = true;
 
   services.power-profiles-daemon.enable = false; # Disable GNOMEs power management
   services.system76-scheduler.settings.cfsProfiles.enable = true; # Better scheduling for CPU cycles - thanks System76!!!
@@ -260,6 +273,7 @@
     fzf
     fishPlugins.grc
     grc
+    fuzzel  # Wayland app launcher
   ];
 
 
