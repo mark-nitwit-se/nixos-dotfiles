@@ -67,6 +67,7 @@ in
     
     # Programming
     claude-code
+    opencode
     cmake
     gnumake
     libtool
@@ -244,17 +245,28 @@ in
     extraConfig = ''
       local config = wezterm.config_builder()
       config.font_size = 15.0
-      -- config.font = wezterm.font('Office Code Pro')
-      -- config.font = wezterm.font_with_fallback { 'Office Code Pro', 'MesloLGL Nerd Font Mono',}
       config.font = wezterm.font('MesloLGS Nerd Font Mono')
-      config.macos_window_background_blur = 30
       config.color_scheme = 'nord'
       config.window_background_opacity = 1
       config.audible_bell = 'Disabled'
       config.front_end = 'WebGpu'
-      config.window_decorations = 'INTEGRATED_BUTTONS|RESIZE'
       config.hide_tab_bar_if_only_one_tab = true
       config.warn_about_missing_glyphs = false
+      
+      -- Enable native Wayland support for proper clipboard integration
+      config.enable_wayland = true
+      
+      -- No client-side decorations for tiling WM
+      config.window_decorations = 'NONE'
+      
+      -- Add bottom padding to prevent clipping
+      config.window_padding = {
+        left = 0,
+        right = 0,
+        top = 0,
+        bottom = 22,
+      }
+      
       config.keys = {
         {key="Enter", mods="SHIFT", action=wezterm.action{SendString="\x1b\r"}},
       }

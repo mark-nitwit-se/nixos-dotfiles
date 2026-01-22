@@ -26,6 +26,16 @@
     ];
   };
 
+  # Kernel parameters for better DisplayPort/Thunderbolt display support
+  # Note: Removed video=DP-2:e as it interferes with proper link training
+  boot.kernelParams = [ ];
+
+  # i915 module options for better DisplayPort detection
+  boot.kernelModules = [ "i915" ];
+  boot.extraModprobeConfig = ''
+    options i915 enable_dp_mst=1 enable_fbc=1 enable_psr=0 reset=2
+  '';
+
   fileSystems."/" = {
     device = "zpool/root";
     fsType = "zfs";
@@ -86,7 +96,7 @@
 
   # Enable the X11 windowing system.
   services.xserver.enable = true;
-  services.xserver.videoDrivers = [ "modesetting" "nvidia" ];  # Intel primary, NVIDIA for external displays
+  services.xserver.videoDrivers = [ "modesetting" ];  # Intel-only (Thinkpad 490)
   services.displayManager.gdm.enable = true;
   services.desktopManager.gnome.enable = true;
 
@@ -106,30 +116,8 @@
   hardware.graphics.enable = true;
   hardware.graphics.enable32Bit = true;
 
-  # NVIDIA enabled with coarse-grained power management
-  # GPU suspends when idle, wakes for external displays
-  hardware.nvidia = {
-    modesetting.enable = true;
-    powerManagement = {
-      enable = true;
-      finegrained = false;  # Coarse-grained (RTX 2070 doesn't support fine-grained)
-    };
-    open = false;
-    prime = {
-      sync.enable = false;
-      offload.enable = true;
-      offload.enableOffloadCmd = true;
-      nvidiaBusId = "PCI:1:0:0";
-      intelBusId  = "PCI:0:2:0";
-    };
-  };
-
-  # Blacklist nouveau to ensure proprietary NVIDIA driver is used
-  boot.blacklistedKernelModules = [ "nouveau" ];
-
-  # Coarse-grained power management for NVIDIA (0x01)
-  # GPU will suspend when idle and wake for external displays
-  boot.kernelParams = [ "nvidia.NVreg_DynamicPowerManagement=0x01" ];
+  # Thinkpad 490 has Intel-only graphics (no NVIDIA GPU)
+  # All NVIDIA configuration disabled for this hardware
 
   # Intel hardware video acceleration
   hardware.graphics.extraPackages = with pkgs; [
@@ -200,33 +188,37 @@
   # Themald prevents CPU oveheating
   services.thermald.enable = true;
 
-  # Disable laptop turbo mode
+  # TLP power management - ThinkPad T490 optimized settings
   services.tlp = {
       enable = true;
       settings = {
-        CPU_SCALING_GOVERNOR_ON_AC = "performance";
+        # CPU governor: let the kernel pick the best frequencies
+        CPU_SCALING_GOVERNOR_ON_AC = "powersave";
         CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
 
-        CPU_ENERGY_PERF_POLICY_ON_BAT = "power";
-        CPU_ENERGY_PERF_POLICY_ON_AC = "performance";
+        # Energy/Performance policy: balanced approach
+        CPU_ENERGY_PERF_POLICY_ON_AC = "balance_performance";
+        CPU_ENERGY_PERF_POLICY_ON_BAT = "balance_power";
 
-        CPU_BOOST_ON_AC = 0;
-        CPU_BOOST_ON_BAT = 0;
-        CPU_HWP_DYN_BOOST_ON_AC = 0;
-        CPU_HWP_DYN_BOOST_ON_BAT = 0;
+        # Enable turbo boost for responsive performance
+        CPU_BOOST_ON_AC = 1;
+        CPU_BOOST_ON_BAT = 1;
+
+        # Allow full CPU performance range
         CPU_MIN_PERF_ON_AC = 0;
-        CPU_MAX_PERF_ON_AC = 50; # 100;
+        CPU_MAX_PERF_ON_AC = 100;
         CPU_MIN_PERF_ON_BAT = 0;
-        CPU_MAX_PERF_ON_BAT = 30;
+        CPU_MAX_PERF_ON_BAT = 100;
 
-        #Optional helps save long term battery health
-        START_CHARGE_THRESH_BAT0 = 60; # 60 and below it starts to charge
-        STOP_CHARGE_THRESH_BAT0 = 80; # 80 and above it stops charging
+        # Battery charge thresholds for long-term battery health
+        # START: Battery charges when BELOW this level
+        # STOP: Battery stops charging at this level
+        START_CHARGE_THRESH_BAT0 = 75; # Start charging when below 75%
+        STOP_CHARGE_THRESH_BAT0 = 80;  # Stop charging at 80%
 
         # Runtime power management for all devices
         RUNTIME_PM_ON_AC = "auto";
         RUNTIME_PM_ON_BAT = "auto";
-        RUNTIME_PM_DRIVER_DENYLIST = "mei_me nvidia";  # Let NVIDIA handle its own power management
       };
   };
 
@@ -293,6 +285,9 @@
 
   hardware.openrazer.enable = true;
   hardware.openrazer.users = ["mark"];
+
+  # Enable Thunderbolt support (for LG UltraFine 4K)
+  services.hardware.bolt.enable = true;
 
   # List services that you want to enable:
 
