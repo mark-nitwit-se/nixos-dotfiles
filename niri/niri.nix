@@ -12,12 +12,12 @@
     enable = true;
     events = {
       # Lock before sleep (triggered by logind suspend)
-      before-sleep = "${pkgs.systemd}/bin/loginctl lock-session";
-      lock = "${pkgs.systemd}/bin/loginctl lock-session";
+      before-sleep = "noctalia-shell ipc call lockScreen lock";
+      lock = "noctalia-shell ipc call lockScreen lock";
     };
     timeouts = [
       # Lock screen after 5 minutes of idle
-      { timeout = 300; command = "${pkgs.systemd}/bin/loginctl lock-session"; }
+      { timeout = 300; command = "noctalia-shell ipc call lockScreen lock"; }
     ];
   };
 
@@ -141,7 +141,7 @@
         Mod+Q { close-window; }
         Mod+O { toggle-overview; }
         Mod+Space { spawn "fuzzel"; }
-        Mod+L { spawn "loginctl" "lock-session"; }
+        Mod+L { spawn "noctalia-shell" "ipc" "call" "lockScreen" "lock"; }
         
         Mod+Left  { focus-column-left; }
         Mod+Down  { focus-window-down; }

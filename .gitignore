@@ -1,0 +1,6 @@
+# Claude Code local settings
+.claude/
+
+# Secrets (if you create any)
+secrets/
+*.secret

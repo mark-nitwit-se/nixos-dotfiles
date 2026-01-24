@@ -173,7 +173,7 @@
     settings = {
       gui = {
         user = "mark";
-        password = "REDACTED";
+        # Set password via Syncthing web UI (http://127.0.0.1:8384)
       };
       # devices = {
       #   "Marks-MacBook-Pro-3.local" = { id = "FBU7XKQ"; };
