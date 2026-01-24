@@ -10,11 +10,11 @@
   # Suspend: logind handles system suspend (lid close, long idle, power button)
   services.swayidle = {
     enable = true;
-    events = [
+    events = {
       # Lock before sleep (triggered by logind suspend)
-      { event = "before-sleep"; command = "${pkgs.systemd}/bin/loginctl lock-session"; }
-      { event = "lock"; command = "${pkgs.systemd}/bin/loginctl lock-session"; }
-    ];
+      before-sleep = "${pkgs.systemd}/bin/loginctl lock-session";
+      lock = "${pkgs.systemd}/bin/loginctl lock-session";
+    };
     timeouts = [
       # Lock screen after 5 minutes of idle
       { timeout = 300; command = "${pkgs.systemd}/bin/loginctl lock-session"; }

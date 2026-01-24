@@ -196,13 +196,11 @@
   services.upower.enable = true;
 
   # Lid close and power button behavior
-  services.logind = {
-    lidSwitch = "suspend";                    # Suspend when lid closed
-    lidSwitchExternalPower = "suspend";       # Also suspend on AC (security)
-    lidSwitchDocked = "ignore";               # Don't suspend if external monitor connected
-    powerKey = "suspend";                     # Power button = suspend
-  };
   services.logind.settings.Login = {
+    HandleLidSwitch = "suspend";              # Suspend when lid closed
+    HandleLidSwitchExternalPower = "suspend"; # Also suspend on AC (security)
+    HandleLidSwitchDocked = "ignore";         # Don't suspend if external monitor connected
+    HandlePowerKey = "suspend";               # Power button = suspend
     IdleAction = "suspend";
     IdleActionSec = "15min";
   };

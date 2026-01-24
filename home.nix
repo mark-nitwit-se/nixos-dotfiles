@@ -32,7 +32,7 @@ in
   # environment.
   home.packages = with pkgs; [
     # Browsers
-    inputs.zen-browser.packages.${pkgs.system}.default
+    inputs.zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.default
     firefox
     chromium
 
@@ -166,8 +166,10 @@ in
 
   programs.git = {
     enable = true;
-    userName = "Mark Dixon";
-    userEmail = "mark@nitwit.se";
+    settings.user = {
+      name = "Mark Dixon";
+      email = "mark@nitwit.se";
+    };
   };
 
   programs.fish =  {
