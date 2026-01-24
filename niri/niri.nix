@@ -5,39 +5,86 @@
     inputs.noctalia.homeModules.default
   ];
 
+  # Idle and lock management
+  # Use loginctl to trigger Noctalia's lock screen
+  # Suspend: logind handles system suspend (lid close, long idle, power button)
+  services.swayidle = {
+    enable = true;
+    events = [
+      # Lock before sleep (triggered by logind suspend)
+      { event = "before-sleep"; command = "${pkgs.systemd}/bin/loginctl lock-session"; }
+      { event = "lock"; command = "${pkgs.systemd}/bin/loginctl lock-session"; }
+    ];
+    timeouts = [
+      # Lock screen after 5 minutes of idle
+      { timeout = 300; command = "${pkgs.systemd}/bin/loginctl lock-session"; }
+    ];
+  };
+
   # Configure Noctalia Shell
   programs.noctalia-shell = {
     enable = true;
-    
+    systemd.enable = true;  # Use systemd instead of XDG autostart
+
     settings = {
-      # Basic settings
       general = {
-        # No avatar image as requested
         avatarImage = "";
+        lockOnSuspend = true;
+        scaleRatio = 1.2;  # 120% interface scaling
       };
-      
-      # Location for weather, etc.
+
       location = {
         name = "Stockholm, Sweden";
-        # You can customize these later:
-        # use12hourFormat = false;
-        # useFahrenheit = false;
+        use12hourFormat = false;
+        useFahrenheit = false;
       };
-      
-      # Use default Noctalia settings for everything else
-      # You can customize via the GUI settings panel later
+
+      colorSchemes = {
+        predefinedScheme = "Nord";
+        darkMode = true;
+        useWallpaperColors = false;
+      };
+
+      bar = {
+        position = "top";
+        density = "comfortable";
+        floating = false;
+        marginVertical = 0;
+        marginHorizontal = 0;
+        outerCorners = false;
+        backgroundOpacity = 0.93;
+        widgets = {
+          left = [
+            { id = "Launcher"; }
+            { id = "Clock"; }
+            { id = "SystemMonitor"; }
+            { id = "ActiveWindow"; }
+            { id = "MediaMini"; }
+          ];
+          center = [
+            { id = "Workspace"; }
+          ];
+          right = [
+            { id = "Tray"; }
+            { id = "NotificationHistory"; }
+            { id = "Network"; }
+            { id = "Battery"; }
+            { id = "Volume"; }
+            { id = "Brightness"; }
+            { id = "ControlCenter"; }
+          ];
+        };
+      };
+
+      notifications = {
+        enabled = true;
+        location = "top_right";
+      };
     };
   };
 
-  # Auto-start Noctalia shell when Niri starts
-  # Using XDG autostart desktop entry
-  xdg.configFile."autostart/noctalia-shell.desktop".text = ''
-    [Desktop Entry]
-    Type=Application
-    Name=Noctalia Shell
-    Exec=noctalia-shell
-    X-GNOME-Autostart-enabled=true
-  '';
+  # Set PAM config for Noctalia lock screen (use system login PAM)
+  home.sessionVariables.NOCTALIA_PAM_CONFIG = "login";
 
   # You can add Niri-specific configuration here later
   # For now, Niri will use its defaults from configuration.nix
@@ -64,7 +111,7 @@
       }
       
       layout {
-        gaps 8
+        gaps 6
         center-focused-column "never"
         
         preset-column-widths {
@@ -94,6 +141,7 @@
         Mod+Q { close-window; }
         Mod+O { toggle-overview; }
         Mod+Space { spawn "fuzzel"; }
+        Mod+L { spawn "loginctl" "lock-session"; }
         
         Mod+Left  { focus-column-left; }
         Mod+Down  { focus-window-down; }

@@ -195,6 +195,18 @@
   # Enable UPower for battery monitoring (needed by Noctalia)
   services.upower.enable = true;
 
+  # Lid close and power button behavior
+  services.logind = {
+    lidSwitch = "suspend";                    # Suspend when lid closed
+    lidSwitchExternalPower = "suspend";       # Also suspend on AC (security)
+    lidSwitchDocked = "ignore";               # Don't suspend if external monitor connected
+    powerKey = "suspend";                     # Power button = suspend
+  };
+  services.logind.settings.Login = {
+    IdleAction = "suspend";
+    IdleActionSec = "15min";
+  };
+
   services.power-profiles-daemon.enable = false; # Disable GNOMEs power management
   services.system76-scheduler.settings.cfsProfiles.enable = true; # Better scheduling for CPU cycles - thanks System76!!!
 
@@ -223,11 +235,12 @@
         CPU_MIN_PERF_ON_BAT = 0;
         CPU_MAX_PERF_ON_BAT = 100;
 
-        # Battery charge thresholds for long-term battery health
+        # Battery charge thresholds
         # START: Battery charges when BELOW this level
         # STOP: Battery stops charging at this level
-        START_CHARGE_THRESH_BAT0 = 75; # Start charging when below 75%
-        STOP_CHARGE_THRESH_BAT0 = 80;  # Stop charging at 80%
+        # (Set to full charge - battery already has 600+ cycles at 84% health)
+        START_CHARGE_THRESH_BAT0 = 95;
+        STOP_CHARGE_THRESH_BAT0 = 100;
 
         # Runtime power management for all devices
         RUNTIME_PM_ON_AC = "auto";

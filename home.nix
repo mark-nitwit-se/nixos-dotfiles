@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, pkgs, inputs, ... }:
 
 let
   pinnedZoomPkgs = import (builtins.fetchTarball {
@@ -32,6 +32,7 @@ in
   # environment.
   home.packages = with pkgs; [
     # Browsers
+    inputs.zen-browser.packages.${pkgs.system}.default
     firefox
     chromium
 
@@ -41,6 +42,10 @@ in
     kitty
     dropbox
     polychromatic
+
+    # Idle detection + lock screen
+    swayidle
+    swaylock  # fallback for automatic locking (Noctalia's lock only works from its menu)
 
     # Unix-y tools:
     ripgrep
@@ -74,6 +79,8 @@ in
     gcc
     julia-bin
     nodejs
+    pnpm
+    gh
 
     z3
 
@@ -120,6 +127,9 @@ in
   # Home Manager is pretty good at managing dotfiles. The primary way to manage
   # plain files is through 'home.file'.
   home.file = {
+    ".claude/settings.json".text = builtins.toJSON {
+      autoUpdaterStatus = "disabled";
+    };
   };
 
   # Home Manager can also manage your environment variables through
@@ -139,7 +149,19 @@ in
   #  /etc/profiles/per-user/mark/etc/profile.d/hm-session-vars.sh
   #
   home.sessionVariables = {
-    EDITOR = "emacs";
+    BROWSER = "zen";
+  };
+  
+  # Set Zen as default browser
+  xdg.mimeApps = {
+    enable = true;
+    defaultApplications = {
+      "text/html" = "zen.desktop";
+      "x-scheme-handler/http" = "zen.desktop";
+      "x-scheme-handler/https" = "zen.desktop";
+      "x-scheme-handler/about" = "zen.desktop";
+      "x-scheme-handler/unknown" = "zen.desktop";
+    };
   };
 
   programs.git = {

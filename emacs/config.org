@@ -243,10 +243,15 @@ Ensure theme package installed and activated:
   :ensure (nord-theme :repo ("https://github.com/nordtheme/emacs.git" . "nord-theme"))
   ;;:ensure (:host github :repo "cariandrum22/emacs" :branch "fix-invalid-face-box-error")
   :config
-  (load-theme 'nord t)
-  ;;Use `nord8` from Nord's "frost" palette as background color for highligting.
   (setq nord-region-highlight "frost")
-  (setq nord-uniform-mode-lines 'nil)
+  (setq nord-uniform-mode-lines nil)
+  ;; Load theme properly for both daemon and non-daemon mode
+  (defun my/load-nord-theme (&optional frame)
+    (with-selected-frame (or frame (selected-frame))
+      (load-theme 'nord t)))
+  (if (daemonp)
+      (add-hook 'after-make-frame-functions #'my/load-nord-theme)
+    (my/load-nord-theme))
 )
 #+end_src
 
@@ -266,7 +271,7 @@ Nord theme doesn't give a constrasting background color on org blocks which I th
    ((t (:underline "#4C566A" :foreground "#8FBCBB" :background "#3B4252" :extend t))))
  )
 
-(setq org-priority-faces '((?A . (:foreground "#a3be8c" :weight 'bold))
+(setq org-priority-faces '((?A . (:foreground "#a3be8c" :weight bold))
                            (?B . (:foreground "#ebcb8b"))
                            (?C . (:foreground "#d08770"))))
 
@@ -294,32 +299,42 @@ Tab bars don't get the Nord theme treatment.
 
 #+RESULTS:
 
+*** Frame settings
+Remove title bar for tiling WM (Niri):
+#+begin_src emacs-lisp
+(add-to-list 'default-frame-alist '(undecorated . t))
+#+end_src
+
 *** Fonts
 After many iterations, landing on Office Code Pro.
 
 Not sure if this is the best way to set up the font, but good enough for now:
 #+begin_src emacs-lisp
 
-(set-face-attribute 'default nil
-                    :font "JuliaMono"
-                    :height 170
-                    :weight 'light)
-(set-face-attribute 'variable-pitch nil
-                    :font "JuliaMono"
-                    :height 190
-                    :weight 'medium)
-(set-face-attribute 'fixed-pitch nil
-                    :font "JuliaMono" ;; "Office Code Pro"
-                    :height 170
-                    :weight 'medium)
+(defun my/setup-fonts (&optional frame)
+  "Set up fonts for FRAME (or current frame if nil)."
+  (with-selected-frame (or frame (selected-frame))
+    (set-face-attribute 'default nil
+                        :font "JuliaMono"
+                        :height 170
+                        :weight 'light)
+    (set-face-attribute 'variable-pitch nil
+                        :font "JuliaMono"
+                        :height 190
+                        :weight 'medium)
+    (set-face-attribute 'fixed-pitch nil
+                        :font "JuliaMono"
+                        :height 170
+                        :weight 'medium)
+    (set-frame-font "JuliaMono" nil t)
+    ;; Make the modeline smaller than everything else
+    (set-face-attribute 'mode-line-active nil :height 160 :background "#4C566A")
+    (set-face-attribute 'mode-line-inactive nil :height 160 :background "#2B303B")))
 
-;; My new trial font: Office Code Pro, a small improvement over Source Code Pro...
-(set-frame-font "JuliaMono" nil t)
-;;(set-face-attribute 'default nil :height 160)
-
-;; Make the modeline smaller than everything else - fit more info there.
-(set-face-attribute 'mode-line-active nil :height 160 :background "#4C566A")
-(set-face-attribute 'mode-line-inactive nil :height 160 :background "#2B303B")
+;; Apply fonts for daemon and non-daemon mode
+(if (daemonp)
+    (add-hook 'after-make-frame-functions #'my/setup-fonts)
+  (my/setup-fonts))
 
 ;; Uncomment the following line if line spacing needs adjusting.
 (setq-default line-spacing 1)
@@ -617,7 +632,16 @@ Not sure why this is here - the keybinding is much higher up.
 * PROGRAMMING + Tree-Sitter
 ** Project
 #+begin_src emacs-lisp
-(use-package project)
+(use-package project
+  :config
+  (setq project-list-file "~/.emacs.d/projects")
+  ;; Load known projects after init
+  (add-hook 'after-init-hook
+            (lambda ()
+              (when (file-exists-p project-list-file)
+                (with-temp-buffer
+                  (insert-file-contents project-list-file)
+                  (setq project--list (read (current-buffer))))))))
 #+end_src
 
 ** One-Tab-Per-Project
@@ -1324,14 +1348,8 @@ This lets us create the various TODO tags that we can use in Org.
         ("climateview" . "#A3BE8C")
         ("private" . "#B48EAD" )))
 
-(setq org-fontify-done-headline t)
-
-(custom-set-faces
- '(org-headline-done
-            ((((class color) (min-colors 16) (background dark))
-               (:foreground "dim gray" :bold unspecified
-               :strike-through nil))))
-)
+;; org-fontify-done-headline is deprecated in Org 9.6+
+;; Use org-modern or custom font-lock rules instead if needed
 
 #+end_src
 
