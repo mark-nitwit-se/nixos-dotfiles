@@ -2,6 +2,13 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+> **⚠️ PUBLIC REPOSITORY WARNING**
+>
+> This repository is public on GitHub (https://github.com/nitwit-se/nixos-dotfiles).
+> **NEVER** add secrets, passwords, API keys, or personal information to any files.
+> Use environment variables, separate secret files (in .gitignore), or external secret management.
+> Before committing, always verify no sensitive data is included.
+
 ## Build Commands
 
 ```bash
@@ -42,7 +49,7 @@ Modules are imported in `home.nix`:
 
 **Flake inputs passed via specialArgs** - Access inputs anywhere:
 ```nix
-inputs.zen-browser.packages.${pkgs.system}.default
+inputs.zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.default
 ```
 
 **Pinned packages** - When nixpkgs version is broken, pin to specific commit:
@@ -69,8 +76,28 @@ home.file.".claude/settings.json".text = builtins.toJSON { ... };
 ### Desktop Environment
 
 Primary session is **Niri** (Wayland tiling compositor) with:
-- **Noctalia** - Dashboard/launcher shell
-- **Fuzzel** - Application launcher (Mod+Space)
+- **Noctalia** - Dashboard/launcher shell (Nord theme, plugins: Catwalk, Tailscale)
+- **Fuzzel** - Application launcher (Mod+Space) with Nord theme
 - **WezTerm** - Terminal (Mod+T)
 
 GNOME is available as fallback session via GDM.
+
+### Noctalia Plugins
+
+Plugin widgets use the `plugin:` prefix in widget IDs:
+```nix
+{ id = "plugin:catwalk"; }
+{ id = "plugin:tailscale"; }
+```
+
+Plugin settings go in `pluginSettings`:
+```nix
+pluginSettings = {
+  tailscale = { showIpAddress = false; };
+};
+```
+
+### Dotfiles Managed by home.file
+
+- `~/.config/fuzzel/fuzzel.ini` - Fuzzel launcher theme
+- `~/.claude/settings.json` - Claude Code settings

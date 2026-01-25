@@ -26,6 +26,40 @@
     enable = true;
     systemd.enable = true;  # Use systemd instead of XDG autostart
 
+    # Enable official plugins
+    plugins = {
+      version = 1;
+      sources = [
+        {
+          enabled = true;
+          name = "Official Noctalia Plugins";
+          url = "https://github.com/noctalia-dev/noctalia-plugins";
+        }
+      ];
+      states = {
+        catwalk = {
+          enabled = true;
+          sourceUrl = "https://github.com/noctalia-dev/noctalia-plugins";
+        };
+        tailscale = {
+          enabled = true;
+          sourceUrl = "https://github.com/noctalia-dev/noctalia-plugins";
+        };
+      };
+    };
+
+    # Plugin-specific settings
+    pluginSettings = {
+      catwalk = {
+        minimumThreshold = 25;  # Only animate when CPU > 25% (default is 5%)
+      };
+      tailscale = {
+        showIpAddress = false;
+        showPeerCount = true;
+        hideDisconnected = true;
+      };
+    };
+
     settings = {
       general = {
         avatarImage = "";
@@ -63,10 +97,12 @@
           ];
           center = [
             { id = "Workspace"; }
+            { id = "plugin:catwalk"; }
           ];
           right = [
             { id = "Tray"; }
             { id = "NotificationHistory"; }
+            { id = "plugin:tailscale"; }
             { id = "Network"; }
             { id = "Battery"; }
             { id = "Volume"; }

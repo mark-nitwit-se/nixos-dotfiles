@@ -47,7 +47,12 @@ in
     swayidle
     swaylock  # fallback for automatic locking (Noctalia's lock only works from its menu)
 
+    # Wayland utilities
+    wl-clipboard  # wl-copy/wl-paste for clipboard
+    libnotify     # notify-send for notifications
+
     # Unix-y tools:
+    btop
     ripgrep
     fd
     curl
@@ -130,6 +135,23 @@ in
     ".claude/settings.json".text = builtins.toJSON {
       autoUpdaterStatus = "disabled";
     };
+    ".config/fuzzel/fuzzel.ini".text = ''
+      [main]
+      font=MesloLGS Nerd Font Mono:size=14
+      terminal=wezterm
+      width=40
+      layer=overlay
+
+      [colors]
+      background=2e3440ff
+      text=eceff4ff
+      match=88c0d0ff
+      selection=4c566aff
+      selection-text=eceff4ff
+      selection-match=8fbcbbff
+      border=5e81acff
+    '';
+
   };
 
   # Home Manager can also manage your environment variables through

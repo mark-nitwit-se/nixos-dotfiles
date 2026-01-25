@@ -249,7 +249,7 @@
   # Define a user account. Don't forget to set a password with ‘passwd’.
   users.users.mark = {
     isNormalUser = true;
-    extraGroups = [ "wheel" ]; # Enable ‘sudo’ for the user.
+    extraGroups = [ "wheel" "video" ]; # wheel for sudo, video for camera access
     packages = with pkgs; [
       # useful unix commands
       unzip

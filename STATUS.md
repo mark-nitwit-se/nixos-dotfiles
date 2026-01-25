@@ -1,4 +1,31 @@
-# ThinkPad T490 Configuration - 2026-01-21
+# ThinkPad T490 Configuration
+
+## Current Status (2026-01-25)
+
+**System is working well with Niri + Noctalia desktop environment.**
+
+### Recent Changes (2026-01-25)
+- Added Noctalia plugins: Catwalk (CPU cat), Tailscale status
+  - Plugin widget IDs use `plugin:` prefix (e.g., `plugin:catwalk`)
+- Configured Fuzzel launcher with Nord theme
+- Added user to `video` group for camera access
+- Added packages: btop, wl-clipboard, libnotify
+- Fixed deprecated NixOS options (logind, git, swayidle, pkgs.system)
+- Repository published to GitHub: https://github.com/nitwit-se/nixos-dotfiles
+
+### Pending
+- Camera: Requires logout/login after adding to video group
+- 26 zombie processes from speech-dispatcher and Noctalia "Command Spawner" - harmless, clear on reboot
+
+### Known Issues
+- Noctalia shell uses ~13% CPU (may be normal for animated widgets)
+- One USB-C port has faulty power delivery (see below)
+
+---
+
+## Historical Notes
+
+---
 
 ## USB-C Port Issues (THEORY - 2026-01-21 Evening)
 
