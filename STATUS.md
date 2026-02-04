@@ -2,6 +2,8 @@
 
 ## Current Status (2026-01-25)
 
+<!-- Test change for webhook testing -->
+
 **System is working well with Niri + Noctalia desktop environment.**
 
 ### Recent Changes (2026-01-25)
